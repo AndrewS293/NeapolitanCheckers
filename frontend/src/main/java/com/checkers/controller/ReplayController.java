@@ -2,6 +2,7 @@ package com.checkers.controller;
 
 import com.checkers.Main;
 import com.checkers.api.GameApi;
+import com.checkers.logic.Piece;
 import com.checkers.model.User;
 import com.checkers.session.SessionManager;
 import com.checkers.localization.AppText;
@@ -83,10 +84,11 @@ public class ReplayController {
                 historyTable.setPlaceholder(
                                 new Label(AppText.text("No completed games were found.")));
 
-                // This button will open the replay viewer in the next step.
                 Button watchReplayButton = new Button(AppText.text("Watch Selected Replay"));
                 AppTheme.stylePrimaryButton(watchReplayButton);
-                watchReplayButton.setDisable(true);
+                watchReplayButton.disableProperty().bind(
+                                historyTable.getSelectionModel().selectedItemProperty().isNull()
+                                                .or(historyTable.disableProperty()));
 
                 // Enables the replay button after the user selects a game.
                 historyTable.getSelectionModel()
@@ -94,7 +96,6 @@ public class ReplayController {
                                 .addListener((observable, oldGame, selectedGame) -> {
                                         if (selectedGame != null) {
                                                 selectedGameId = selectedGame.gameId();
-                                                watchReplayButton.setDisable(false);
 
                                                 statusLabel.setText(
                                                                 AppText.text("Selected Game #{0}", selectedGameId));
@@ -120,11 +121,7 @@ public class ReplayController {
                 AppTheme.styleSecondaryButton(refreshButton);
 
                 // Reloads the completed games from the database.
-                refreshButton.setOnAction(event -> {
-                        selectedGameId = -1;
-                        watchReplayButton.setDisable(true);
-                        loadHistory(historyTable, statusLabel);
-                });
+                refreshButton.setOnAction(event -> loadHistory(historyTable, statusLabel));
 
                 Button backButton = new Button(AppText.text("Back to Main Menu"));
                 AppTheme.styleSecondaryButton(backButton);
@@ -483,7 +480,10 @@ public class ReplayController {
                 AppTheme.styleSecondaryButton(backButton);
 
                 // Returns the player to the completed-game table.
-                backButton.setOnAction(event -> Main.showReplays());
+                backButton.setOnAction(event -> {
+                        stopReplay(playButton);
+                        Main.showReplays();
+                });
 
                 VBox content = new VBox(
                                 18,
@@ -615,7 +615,16 @@ public class ReplayController {
                                                                 "-fx-font-size: 18px;"
                                                                                 + "-fx-text-fill: #B83B2D;");
 
-                                                boardArea.getChildren().add(errorLabel);
+                                                Button retryButton = new Button(AppText.text("Retry"));
+                                                AppTheme.styleSecondaryButton(retryButton);
+                                                retryButton.setOnAction(event -> {
+                                                        retryButton.setDisable(true);
+                                                        loadReplayPosition(position, boardArea, moveLabel,
+                                                                        previousButton, playButton, nextButton);
+                                                });
+                                                VBox errorContent = new VBox(12, errorLabel, retryButton);
+                                                errorContent.setAlignment(Pos.CENTER);
+                                                boardArea.getChildren().add(errorContent);
                                                 moveLabel.setText("Replay unavailable.");
 
                                                 previousButton.setDisable(true);
@@ -733,7 +742,7 @@ public class ReplayController {
                         for (int column = 0; column < boardSize; column++) {
 
                                 int index = row * boardSize + column;
-                                int pieceType = board.get(index).asInt(0);
+                                Piece piece = new Piece(board.get(index).asInt());
 
                                 StackPane square = new StackPane();
 
@@ -756,10 +765,10 @@ public class ReplayController {
                                                                         : "-fx-background-color: #F2D2A9;");
                                 }
 
-                                if (pieceType != 0) {
+                                if (!piece.isEmpty()) {
                                         square.getChildren().add(
                                                         createReplayPiece(
-                                                                        pieceType,
+                                                                        piece,
                                                                         variantId,
                                                                         squareSize));
                                 }
@@ -773,13 +782,13 @@ public class ReplayController {
 
         // Creates one regular piece or king for the replay board.
         private StackPane createReplayPiece(
-                        int pieceType,
+                        Piece savedPiece,
                         String variantId,
                         double squareSize) {
 
-                boolean redPiece = pieceType == 1 || pieceType == 3;
+                boolean redPiece = savedPiece.isRed();
 
-                boolean king = pieceType == 3 || pieceType == 4;
+                boolean king = savedPiece.isKing();
 
                 Color pieceColor;
 

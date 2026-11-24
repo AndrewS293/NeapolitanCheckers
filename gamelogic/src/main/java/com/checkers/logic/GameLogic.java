@@ -213,6 +213,11 @@ public class GameLogic {
      * how to apply it. The turn is completed only after its full path ends.
      */
     public boolean move(int start, int end) {
+        return applyMoveStep(start, end) != null;
+    }
+
+    /** Applies a move and returns its rule-defined step, or null if rejected. */
+    public MoveStep applyMoveStep(int start, int end) {
         if (isGameOver()
                 || !board.isValidIndex(start)
                 || !board.isValidIndex(end)
@@ -220,11 +225,11 @@ public class GameLogic {
                 || !board.isPlayableIndex(end)
                 || !board.isEmpty(end)
                 || !isCurrentPlayerPiece(start)) {
-            return false;
+            return null;
         }
 
         if (forcedJumpIndex != -1 && start != forcedJumpIndex) {
-            return false;
+            return null;
         }
 
         List<TurnMove> availableTurns = getTurnsForCurrentDecision();
@@ -232,7 +237,7 @@ public class GameLogic {
                 availableTurns, start, end);
 
         if (matchingTurns.isEmpty()) {
-            return false;
+            return null;
         }
 
         MoveStep step = matchingTurns.getFirst()
@@ -272,7 +277,7 @@ public class GameLogic {
         try {
             rules.applyStep(board, step, currentPlayer, finalStep);
         } catch (IllegalArgumentException exception) {
-            return false;
+            return null;
         }
 
         Piece pieceAfterMove = board.getPiece(step.endIndex());
@@ -289,7 +294,7 @@ public class GameLogic {
             pendingTurns = List.copyOf(matchingTurns);
             pendingStepIndex++;
             forcedJumpIndex = end;
-            return true;
+            return step;
         }
 
         // The full selected turn has finished.
@@ -319,7 +324,7 @@ public class GameLogic {
         }
 
         finishCompletedTurn();
-        return true;
+        return step;
     }
 
     /** Checks whether a proposed UI step is legal under the active variant. */

@@ -13,7 +13,7 @@ import com.checkers.logic.GameLogic;
 // Add these imports:
 import com.checkers.database.MoveDAO;
 import com.checkers.database.GameDAO;
-import com.checkers.logic.Move;
+import com.checkers.logic.Move.MoveStep;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -556,7 +556,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             // Test the move without changing the live game.
             GameLogic temporaryGame = currentGame.copy();
 
-            if (!temporaryGame.move(start, end)) {
+            MoveStep acceptedMove = temporaryGame.applyMoveStep(start, end);
+            if (acceptedMove == null) {
                 sendMessage(session, new WebSocketMessage(
                         "ERROR", gameId, playerNumber,
                         room.getPlayerCount(), room.getStatus().name(),
@@ -565,9 +566,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
-            Move acceptedMove = new Move(start, end);
-
-            boolean capture = acceptedMove.isJump(temporaryGame.getBoard());
+            boolean capture = acceptedMove.isCapture();
             boolean wasKing = currentGame.getBoard()
                     .getPiece(start).isKing();
             boolean king = temporaryGame.getBoard()
@@ -586,13 +585,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             List<String> capturedSquares = new ArrayList<>();
 
             if (capture) {
-                Board movedBoard = temporaryGame.getBoard();
-                int capturedIndex = acceptedMove.getMiddleSquare(movedBoard);
+                int capturedIndex = acceptedMove.capturedIndex();
 
                 capturedSquares.add(
-                        "" + (char) ('a' + movedBoard.colOf(capturedIndex))
-                                + (movedBoard.getBoardSize()
-                                        - movedBoard.rowOf(capturedIndex))
+                        "" + (char) ('a' + currentBoard.colOf(capturedIndex))
+                                + (boardSize
+                                        - currentBoard.rowOf(capturedIndex))
                 );
             }
 
