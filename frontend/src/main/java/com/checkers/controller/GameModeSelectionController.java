@@ -37,8 +37,8 @@ public final class GameModeSelectionController {
     public void show() {
         GameRules rules = VariantRegistry.defaults().get(variantId);
         Label title = new Label(rules.getDisplayName());
-        title.setStyle("-fx-font-family: Georgia; -fx-font-size: 25px;"
-                + " -fx-text-fill: #173c36;");
+        title.setStyle("-fx-font-family: Georgia; -fx-font-size: 28px;"
+        + " -fx-font-weight: bold; -fx-text-fill: #173c36;");
 
         RadioButton localMode = new RadioButton("Local multiplayer");
         localMode.setSelected(true);
@@ -61,19 +61,29 @@ public final class GameModeSelectionController {
         Button backButton = new Button("Back to variants");
         AppTheme.styleSecondaryButton(backButton);
         backButton.setOnAction(event -> Main.showVariantSelection());
+    
+    VBox card = new VBox(18,
+        localMode,
+        aiMode,
+        new HBox(10, new Label("AI difficulty"), difficultyPicker),
+        modelStatus,
+        startButton);
+                
+        card.setPadding(new Insets(24));
+        card.setMaxWidth(440);
+        card.setStyle("-fx-background-color: white;"
+        + "-fx-background-radius: 16;"
+        + "-fx-border-color: #cbd6ce;"
+        + "-fx-border-radius: 16;");
 
         VBox root = new VBox(18,
-                title,
-                new Label("Choose how you want to play."),
-                localMode,
-                aiMode,
-                new HBox(10, new Label("AI difficulty"), difficultyPicker),
-                modelStatus,
-                startButton,
-                backButton);
-        root.setAlignment(Pos.CENTER_LEFT);
-        root.setPadding(new Insets(36));
-        AppTheme.applyBackground(root);
+            title,
+            new Label("Choose how you want to play."),
+            card,
+            backButton);
+            root.setAlignment(Pos.CENTER);
+            root.setPadding(new Insets(36));
+            AppTheme.applyBackground(root);
 
         stage.setTitle("Neapolitan Checkers - Game Setup");
         stage.setScene(new Scene(root, 520, 430));

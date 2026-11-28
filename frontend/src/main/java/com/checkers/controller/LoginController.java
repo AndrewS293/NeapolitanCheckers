@@ -13,6 +13,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Circle;
 
 public class LoginController {
 
@@ -24,6 +28,9 @@ public class LoginController {
 
     public Scene createScene() {
 
+         Pane logo = createCheckersLogo();
+
+
         Label title =
                 new Label("Neapolitan Checkers");
 
@@ -33,8 +40,11 @@ public class LoginController {
         );
 
         Label subtitle =
-                new Label("Login");
-
+                new Label("Sign in or create an account to play!");
+        subtitle.setStyle(
+        "-fx-font-size: 14px;"
+        + "-fx-text-fill: " + AppTheme.MUTED + ";"
+);
         TextField usernameField =
                 new TextField();
 
@@ -49,7 +59,7 @@ public class LoginController {
                 new Label();
 
         Button loginButton =
-                new Button("Login");
+                new Button("Sign In");
         AppTheme.stylePrimaryButton(loginButton);
 
         Button registerButton =
@@ -95,6 +105,7 @@ public class LoginController {
         AppTheme.applyBackground(root);
 
         root.getChildren().addAll(
+                logo,
                 title,
                 subtitle,
                 usernameField,
@@ -105,5 +116,52 @@ public class LoginController {
         );
 
         return new Scene(root);
+    }
+         // Creates the checkers board logo
+    private Pane createCheckersLogo() {
+
+        Pane logo = new Pane();
+
+        logo.setPrefSize(80, 80);
+        logo.setMinSize(80, 80);
+        logo.setMaxSize(80, 80);
+
+        Rectangle background = new Rectangle(80, 80);
+        background.setArcWidth(24);
+        background.setArcHeight(24);
+        background.setFill(Color.web(AppTheme.PRIMARY));
+
+        logo.getChildren().add(background);
+
+        // Creates a 4 x 4 checkers board
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 4; col++) {
+
+                Rectangle square = new Rectangle(
+                        12 + col * 14,
+                        12 + row * 14,
+                        14, 14
+                );
+
+                square.setFill(
+                        (row + col) % 2 == 0
+                                ? Color.web(AppTheme.BACKGROUND)
+                                : Color.web("#398478")
+                );
+
+                logo.getChildren().add(square);
+            }
+        }
+
+        // Adds two checker pieces
+        Circle greenPiece = new Circle(33, 33, 6);
+        greenPiece.setFill(Color.web(AppTheme.PRIMARY));
+
+        Circle redPiece = new Circle(47, 47, 6);
+        redPiece.setFill(Color.web(AppTheme.ACCENT));
+
+        logo.getChildren().addAll(greenPiece, redPiece);
+
+        return logo;
     }
 }

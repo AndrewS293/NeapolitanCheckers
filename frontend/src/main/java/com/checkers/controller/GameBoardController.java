@@ -204,6 +204,11 @@ public class GameBoardController {
                 darkSquare
                         ? getDarkSquareColor()
                         : getLightSquareColor());
+        if ("TURKISH".equals(gameLogic.getRules().getVariantId())) {
+            background.setFill((row + col) % 2 == 0
+                            ? Color.web("#F5DEB3")
+                            : Color.web("#D2691E"));
+        }
 
         square.getChildren().add(background);
 

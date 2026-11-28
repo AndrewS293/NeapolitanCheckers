@@ -84,14 +84,14 @@ public class GameLobbyController {
                 "THAI",
                 "Thai Draughts",
                 "8 × 8 Board",
-                "----",
+                "Flying kings with two rows of pieces.",
                 false);
 
         Button turkishButton = createVariantButton(
                 "TURKISH",
                 "Turkish Draughts",
                 "8 × 8 Board",
-                "-----",
+                "Horizontal and vertical moves with maximum captures.",
                 false);
 
         // Creates the selectable Senegalese Checkers card.
@@ -108,13 +108,21 @@ public class GameLobbyController {
         variantsGrid.setHgap(12);
         variantsGrid.setVgap(12);
         variantsGrid.setAlignment(Pos.CENTER);
-
+        variantsGrid.setMaxWidth(800);
+        for (int i = 0; i < 2; i++) {
+    javafx.scene.layout.ColumnConstraints column =
+            new javafx.scene.layout.ColumnConstraints();
+    column.setPercentWidth(50);
+    variantsGrid.getColumnConstraints().add(column);
+}
         variantsGrid.add(americanVariantButton, 0, 0);
         variantsGrid.add(malaysianVariantButton, 1, 0);
         variantsGrid.add(thaiButton, 0, 1);
         variantsGrid.add(turkishButton, 1, 1);
         // Places Senegalese Checkers on a new full-width row.
         variantsGrid.add(senegaleseVariantButton, 0, 2, 2, 1);
+        senegaleseVariantButton.setPrefWidth(472);
+        senegaleseVariantButton.setMaxWidth(Double.MAX_VALUE);
 
         Button createPublicButton = new Button("Create Public Game");
         createPublicButton.setOnAction(event -> createGame("PUBLIC"));
@@ -129,6 +137,7 @@ public class GameLobbyController {
         joinPublicButton.setOnAction(event -> joinSelectedPublicGame());
 
         joinCodeField.setPromptText("Enter private room join code");
+        joinCodeField.setPrefWidth(250);
 
         Button joinPrivateButton = new Button("Join Private Game");
         joinPrivateButton.setOnAction(event -> joinPrivateGame());
@@ -139,7 +148,14 @@ public class GameLobbyController {
             Main.showMainMenu();
         });
 
+        AppTheme.stylePrimaryButton(createPublicButton);
+        AppTheme.styleSecondaryButton(createPrivateButton);
+        AppTheme.styleSecondaryButton(refreshButton);
+        AppTheme.stylePrimaryButton(joinPublicButton);
+        AppTheme.stylePrimaryButton(joinPrivateButton);
+        AppTheme.styleSecondaryButton(backButton);
         HBox createButtons = new HBox(
+            
                 10, createPublicButton, createPrivateButton);
         createButtons.setAlignment(Pos.CENTER);
 
@@ -151,15 +167,17 @@ public class GameLobbyController {
                 10, joinCodeField, joinPrivateButton);
         privateJoinRow.setAlignment(Pos.CENTER);
 
-        gamesList.setPrefHeight(150);
-        gamesList.setPlaceholder(
+       gamesList.setPrefHeight(80);
+       gamesList.setMinHeight(60);
+       gamesList.maxWidthProperty().bind(variantsGrid.widthProperty());
+       gamesList.setPlaceholder(
                 new Label("No public games loaded. Click Refresh."));
 
         roomLabel.setWrapText(true);
         statusLabel.setWrapText(true);
 
         VBox root = new VBox(
-                12,
+                6,
                 title,
                 variantTitle,
                 variantsGrid,
@@ -174,7 +192,7 @@ public class GameLobbyController {
                 statusLabel,
                 backButton);
 
-        root.setPadding(new Insets(20));
+        root.setPadding(new Insets(12));
         root.setAlignment(Pos.TOP_CENTER);
         AppTheme.applyBackground(root);
 
@@ -205,9 +223,9 @@ public class GameLobbyController {
     private String variantButtonStyle(boolean selected) {
         return "-fx-background-color: " + AppTheme.SURFACE + ";"
             + "-fx-text-fill: " + AppTheme.INK + ";"
-                + "-fx-font-size: 14px;"
+                + "-fx-font-size: 12px;"
                 + "-fx-font-weight: bold;"
-                + "-fx-padding: 12 16 12 16;"
+                + "-fx-padding: 6 10 6 10;"
                 + "-fx-background-radius: 8;"
                 + "-fx-border-radius: 8;"
                 + "-fx-border-width: "
@@ -223,12 +241,23 @@ public class GameLobbyController {
             String description,
             boolean available) {
 
-        Button button = new Button(
-                board + "\n\n" + name + "\n\n"
-                        + description + "\n\n"
-                        + (available ? "AVAILABLE" : "COMING SOON"));
+       Label boardLabel = new Label(board);
 
-        button.setPrefSize(230, 155);
+        Label nameLabel = new Label(name);
+        nameLabel.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+
+        Label descriptionLabel = new Label(description);
+        descriptionLabel.setStyle("-fx-font-size: 11px; -fx-font-weight: normal;");
+        descriptionLabel.setWrapText(true);
+
+        Button button = new Button();
+        button.setGraphic(new VBox(2, boardLabel, nameLabel, descriptionLabel));
+                        
+
+        button.setPrefSize(230, 100);
+        button.setMinHeight(80);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setStyle(variantButtonStyle(false));
         button.setWrapText(true);
         button.setAlignment(Pos.CENTER_LEFT);
         button.setDisable(!available);

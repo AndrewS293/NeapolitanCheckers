@@ -1,10 +1,12 @@
+
 package com.checkers.controller;
 
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 
 public final class AppTheme {
-    public static final String BACKGROUND = "#e9eee9";
+
+    public static final String BACKGROUND = "#F2E9EB";
     public static final String SURFACE = "#ffffff";
     public static final String INK = "#173c36";
     public static final String MUTED = "#52635d";
@@ -16,19 +18,26 @@ public final class AppTheme {
 
     public static void applyBackground(Parent root) {
         root.setStyle("-fx-background-color: " + BACKGROUND + ";"
-                + " -fx-font-family: 'Georgia';");
+                + " -fx-font-family: 'Arial';");
     }
 
     public static void stylePrimaryButton(Button button) {
         button.setStyle("-fx-background-color: " + PRIMARY + ";"
-                + " -fx-text-fill: white; -fx-font-size: 14px;"
-                + " -fx-background-radius: 5px;");
+                + " -fx-text-fill: white;"
+                + " -fx-font-size: 14px;"
+                + " -fx-padding: 10px 20px;"
+                + " -fx-background-radius: 12px;"
+                + " -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 8, 0, 0, 3);");
     }
 
     public static void styleSecondaryButton(Button button) {
         button.setStyle("-fx-background-color: " + SURFACE + ";"
-                + " -fx-text-fill: " + INK + "; -fx-font-size: 14px;"
+                + " -fx-text-fill: " + INK + ";"
+                + " -fx-font-size: 14px;"
                 + " -fx-border-color: " + BORDER + ";"
-                + " -fx-background-radius: 5px; -fx-border-radius: 5px;");
+                + " -fx-padding: 10px 20px;"
+                + " -fx-background-radius: 12px;"
+                + " -fx-border-radius: 12px;"
+                + " -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 6, 0, 0, 2);");
     }
 }
