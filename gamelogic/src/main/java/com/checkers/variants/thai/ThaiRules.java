@@ -17,8 +17,19 @@ public final class ThaiRules implements GameRules {
     };
 
     // thai checkers uses 8x8 board with 8 pieces per player
-    private final GameConfig config = new GameConfig("THAI", 8, 2, 8,
-    GameConfig.SquareLayout.DARK_SQUARES_ONLY, true);
+    private final GameConfig config;
+
+    public ThaiRules() {
+      this(new GameConfig("THAI", 8, 2, 8,
+                GameConfig.SquareLayout.DARK_SQUARES_ONLY, true));
+    }
+
+    public ThaiRules(GameConfig config) {
+        if (config == null || !"THAI".equals(config.getVariantId())) {
+            throw new IllegalArgumentException("Wrong GameConfig");
+        }
+        this.config = config;
+    }
 
     // returns unique ID to identify this variant
     @Override 

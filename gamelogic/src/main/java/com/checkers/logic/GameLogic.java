@@ -7,6 +7,8 @@ import com.checkers.logic.Move.TurnMove;
 import com.checkers.rules.GameRules;
 import com.checkers.variants.american.AmericanRules;
 import com.checkers.variants.malaysian.MalaysianRules;
+import com.checkers.variants.senegalese.SenegaleseRules;
+import com.checkers.variants.thai.ThaiRules;
 import com.checkers.variants.turkish.TurkishRules;
 
 
@@ -84,15 +86,9 @@ public class GameLogic {
         return switch (config.getVariantId()) {
             case "AMERICAN" -> new AmericanRules(config);
             case "TURKISH" -> new TurkishRules(config);
-            case "MALAYSIAN" -> {
-                GameRules malaysian = new MalaysianRules();
-                if (!sameConfig(config, malaysian.getConfig())) {
-                    throw new IllegalArgumentException(
-                            "The supplied MALAYSIAN configuration does not "
-                            + "match the Malaysian rules configuration.");
-                }
-                yield malaysian;
-            }
+            case "MALAYSIAN" -> new MalaysianRules(config);
+            case "SENEGALESE" -> new SenegaleseRules(config);
+            case "THAI" -> new ThaiRules(config);
             default -> throw new IllegalArgumentException(
                     "No rules implementation is registered for variant: "
                     + config.getVariantId());
