@@ -9,11 +9,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.checkers.logic.Board;
 import com.checkers.logic.GameLogic;
-import com.checkers.logic.Board;
-import com.checkers.logic.GameLogic;
 
 // Add these imports:
 import com.checkers.database.MoveDAO;
+import com.checkers.database.GameDAO;
 import com.checkers.logic.Move;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -97,7 +96,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         room.getPlayerCount(),
                         room.getStatus().name(),
                         username,
-                        message
+                        message,
+                        room.getDatabaseGameId()
                 );
 
         String json;
@@ -215,6 +215,33 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        Object rawUserId = session.getAttributes().get("userId");
+        if (!(rawUserId instanceof Number) || ((Number) rawUserId).longValue() <= 0) {
+            sendMessage(session, new WebSocketMessage("ERROR", gameId, playerNumber,
+                    room.getPlayerCount(), room.getStatus().name(), username,
+                    "Your login session is missing a valid user ID."));
+            session.close();
+            return;
+        }
+        long connectedUserId = ((Number) rawUserId).longValue();
+        if (!GameDAO.registerPlayer(room.getDatabaseGameId(), connectedUserId, playerNumber)) {
+            sendMessage(session, new WebSocketMessage("ERROR", gameId, playerNumber,
+                    room.getPlayerCount(), room.getStatus().name(), username,
+                    "Your participation could not be saved. Please reconnect."));
+            session.close();
+            return;
+        }
+        room.setPlayerUserId(playerNumber, connectedUserId);
+        // On the first join, recover the counter from persisted history rather
+        // than assuming a new in-memory room always starts at move zero.
+        if (room.getSavedMoveCount() == 0) {
+            try { room.setSavedMoveCount(MoveDAO.getLastMoveNumber(room.getDatabaseGameId())); }
+            catch (RuntimeException ex) {
+                System.err.println("Could not initialize move counter for " + gameId + ": " + ex.getMessage());
+                session.close();
+                return;
+            }
+        }
         sessionManager.cancelReconnectTimeout(gameId, playerNumber);
 
         sendMessage(
@@ -256,6 +283,93 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     null,
                     "Game is now active. Both players are connected."
             );
+            sessionManager.startGameTimer(
+                    gameId, () -> handleTimerTick(gameId));
+        }
+    }
+
+    private void handleTimerTick(String gameId) {
+        GameRoom room = sessionManager.getRoom(gameId);
+        if (room == null) {
+            sessionManager.stopGameTimer(gameId);
+            return;
+        }
+
+        int expiredPlayer;
+        int winnerPlayer;
+        Long winnerUserId;
+        synchronized (room) {
+            if (room.getStatus() != GameRoom.Status.ACTIVE) {
+                return;
+            }
+            expiredPlayer = room.tickTimers();
+            if (expiredPlayer == 0) {
+                sendTimerUpdate(room);
+                return;
+            }
+
+            winnerPlayer = expiredPlayer == 1 ? 2 : 1;
+            int winnerColor = winnerPlayer == 1
+                    ? GameLogic.RED_PLAYER : GameLogic.BLACK_PLAYER;
+            room.getGameLogic().finishByTimeout(winnerColor);
+            room.finish();
+            winnerUserId = room.getUserId(winnerPlayer);
+        }
+
+        sessionManager.stopGameTimer(gameId);
+        broadcast(gameId, "GAME_COMPLETING", winnerPlayer,
+                room.getUsername(expiredPlayer),
+                "Time expired. Saving the result...");
+        boolean persisted = winnerUserId != null
+                && GameDAO.completeGame(room.getDatabaseGameId(), winnerUserId);
+        String winner = room.getUsername(winnerPlayer);
+        sendGameFinished(
+                room,
+                winnerPlayer,
+                winner,
+                winner + " won on time.",
+                persisted);
+    }
+
+    private void sendTimerUpdate(GameRoom room) {
+        int activePlayer = room.getGameLogic().getCurrentPlayer()
+                == GameLogic.RED_PLAYER ? 1 : 2;
+        Map<String, Object> timer = new HashMap<>();
+        timer.put("gameSecondsRemaining", room.getGameSecondsRemaining());
+        timer.put("moveSecondsRemaining", room.getMoveSecondsRemaining());
+        timer.put("activePlayer", activePlayer);
+        try {
+            broadcast(room.getGameId(), "TIMER", activePlayer, null,
+                    objectMapper.writeValueAsString(timer));
+        } catch (Exception exception) {
+            System.err.println("Could not encode timer update for "
+                    + room.getGameId() + ": " + exception.getMessage());
+        }
+    }
+
+    private void sendGameFinished(
+            GameRoom room,
+            int winnerPlayer,
+            String username,
+            String message,
+            boolean persisted) {
+        WebSocketMessage finished = new WebSocketMessage(
+                "GAME_FINISHED",
+                room.getGameId(),
+                winnerPlayer,
+                room.getPlayerCount(),
+                room.getStatus().name(),
+                username,
+                message,
+                room.getDatabaseGameId(),
+                persisted);
+        try {
+            sessionManager.sendToGame(
+                    room.getGameId(),
+                    objectMapper.writeValueAsString(finished));
+        } catch (Exception exception) {
+            System.err.println("Could not send game completion for "
+                    + room.getGameId() + ": " + exception.getMessage());
         }
     }
 
@@ -413,7 +527,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         }
 
             int expectedPlayer = currentGame.getCurrentPlayer()
-                    == GameLogic.red_player ? 1 : 2;
+                    == GameLogic.RED_PLAYER ? 1 : 2;
 
             if (playerNumber != expectedPlayer) {
                 sendMessage(session, new WebSocketMessage(
@@ -493,12 +607,21 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 animationCues.add("CROWN");
             }
 
+                System.out.println("========== GAME STATE CHECK ==========");
+                System.out.println("Game ID: " + room.getDatabaseGameId());
+                System.out.println("Is Game Over: " + temporaryGame.isGameOver());
+                System.out.println("Game State: " + temporaryGame.getGameState());
+                System.out.println("Current Player: " + temporaryGame.getCurrentPlayer());
+                System.out.println("======================================");
+
             if (temporaryGame.isGameOver()) {
                 boolean draw = temporaryGame.getGameState()
                         == GameLogic.GameState.DRAW;
 
                 soundCues.add(draw ? "DRAW" : "VICTORY");
                 animationCues.add(draw ? "DRAW" : "CELEBRATE");
+                broadcast(gameId, "GAME_COMPLETING", playerNumber, username,
+                        "Saving the completed game...");
             }
 
             int moveNumber = room.getSavedMoveCount() + 1;
@@ -570,10 +693,30 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         "The move could not be confirmed as saved. "
                                 + "The live board has not changed."
                 ));
+                if (temporaryGame.isGameOver()) {
+                    broadcast(gameId, "GAME_SAVE_FAILED", playerNumber,
+                                    username, "The completed game could not be saved.");
+                }
                 return;
             }
 
             room.commitSavedMove(temporaryGame);
+            if (!temporaryGame.isMultiJumpInProgress()) {
+                room.resetMoveTimer();
+            }
+
+            boolean persisted = true;
+            if (temporaryGame.isGameOver()) {
+                boolean draw = temporaryGame.getGameState() == GameLogic.GameState.DRAW;
+                Long winnerUserId = draw ? null : playerId;
+                room.finish();
+                sessionManager.stopGameTimer(gameId);
+                persisted = GameDAO.completeGame(
+                                room.getDatabaseGameId(), winnerUserId);
+                if (!persisted) {
+                    System.err.println("CRITICAL: game " + gameId + " ended in memory but database completion failed.");
+                }
+            }
 
             broadcast(
                     gameId,
@@ -582,6 +725,19 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     username,
                     savedMoveMessage
             );
+            if (temporaryGame.isGameOver()) {
+                boolean draw = temporaryGame.getGameState()
+                        == GameLogic.GameState.DRAW;
+                sendGameFinished(
+                        room,
+                        playerNumber,
+                        username,
+                        draw ? "Game ended in a draw."
+                                : username + " won the game.",
+                        persisted);
+            } else {
+                sendTimerUpdate(room);
+            }
         }
 
     }

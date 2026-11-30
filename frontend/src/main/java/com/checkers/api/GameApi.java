@@ -7,6 +7,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class GameApi {
 
@@ -62,10 +65,6 @@ public class GameApi {
                 .header("Accept", "application/json")
                 .build();
 
-        JsonNode response = send(request);
-
-        System.out.println("YOOOO JOIN PUB GAME RESPONSE: " + response);
-
         return send(request);
     }
 
@@ -96,6 +95,43 @@ public class GameApi {
 
         return send(request);
     }
+
+    public JsonNode getCompletedGamesForPlayer(long playerId)
+            throws Exception {
+        if (playerId <= 0) {
+            throw new IllegalArgumentException("Invalid player ID.");
+        }
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + "/player/" + playerId + "/history"))
+                .GET()
+                .header("Accept", "application/json")
+                .build();
+        return send(request);
+    }
+
+    public JsonNode saveCompletedLocalGame(
+            String variantId,
+            String opponent,
+            String result,
+            Integer winnerPlayer,
+            List<Map<String, Object>> moves,
+            boolean timedOut) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("variantId", variantId);
+        body.put("opponent", opponent);
+        body.put("result", result);
+        body.put("winnerPlayer", winnerPlayer);
+        body.put("moves", moves);
+        body.put("reason", timedOut ? "TIMEOUT" : "RULES");
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + "/local/complete"))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        return send(request);
+    }
+
     // Retrieves all saved moves for a game.
     public JsonNode getReplay(long databaseGameId)
             throws Exception {

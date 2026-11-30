@@ -1,6 +1,7 @@
 package com.checkers.websocket;
 
 import com.checkers.logic.GameLogic;
+import com.checkers.database.GameDAO;
 import com.checkers.variants.GameFactory;
 
 import org.springframework.stereotype.Component;
@@ -30,6 +31,14 @@ public class GameSessionManager {
             });
 
     private final Map<String, ScheduledFuture<?>> reconnectTimeouts =
+            new ConcurrentHashMap<>();
+    private final ScheduledExecutorService gameTimerExecutor =
+            Executors.newScheduledThreadPool(2, runnable -> {
+                Thread thread = new Thread(runnable, "checkers-game-timers");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final Map<String, ScheduledFuture<?>> gameTimers =
             new ConcurrentHashMap<>();
 
     private String timeoutKey(String gameId, int playerNumber) {
@@ -116,8 +125,10 @@ public class GameSessionManager {
 
     // get a game room by its game ID
     // returns the game room if found, null otherwise
-    public GameRoom getRoom(String gameId) {
-        return rooms.get(gameId);
+    public GameRoom getRoom(String gameId) { return rooms.get(gameId); }
+
+    public GameRoom getRoomByDatabaseGameId(long databaseGameId) {
+        return rooms.values().stream().filter(r -> r.getDatabaseGameId() == databaseGameId).findFirst().orElse(null);
     }
 
 
@@ -226,13 +237,23 @@ public class GameSessionManager {
 
                 currentRoom.finish();
             }
+            stopGameTimer(gameId);
 
+            boolean persisted = GameDAO.abandonGame(
+                    currentRoom.getDatabaseGameId());
+            if (!persisted) {
+                System.err.println("CRITICAL: reconnect timeout ended room " + gameId
+                        + " but abandonment was not confirmed for database game "
+                        + currentRoom.getDatabaseGameId());
+            }
             reconnectTimeouts.remove(key);
 
             String message = "{\"type\":\"RECONNECT_TIMEOUT\","
                     + "\"gameId\":\"" + gameId + "\","
+                    + "\"databaseGameId\":" + currentRoom.getDatabaseGameId() + ","
+                    + "\"databaseAbandoned\":" + persisted + ","
                     + "\"player\":" + playerNumber + ","
-                    + "\"status\":\"FINISHED\","
+                    + "\"status\":\"ABANDONED\","
                     + "\"message\":\"The disconnected player's reconnection "
                     + "time expired. The match has ended.\"}";
 
@@ -265,6 +286,27 @@ public class GameSessionManager {
         }
     }
 
+    public void startGameTimer(String gameId, Runnable tick) {
+        GameRoom room = rooms.get(gameId);
+        if (room == null || tick == null || room.getStatus() != GameRoom.Status.ACTIVE) {
+            return;
+        }
+        room.startTimers();
+        ScheduledFuture<?> timer = gameTimerExecutor.scheduleAtFixedRate(
+                tick, 1, 1, TimeUnit.SECONDS);
+        ScheduledFuture<?> existing = gameTimers.putIfAbsent(gameId, timer);
+        if (existing != null) {
+            timer.cancel(false);
+        }
+    }
+
+    public void stopGameTimer(String gameId) {
+        ScheduledFuture<?> timer = gameTimers.remove(gameId);
+        if (timer != null) {
+            timer.cancel(false);
+        }
+    }
+
     // send a message to all players in a game room
     // does nothing if the game room does not exist
     public void sendToGame(String gameId, String message){
@@ -291,6 +333,11 @@ public class GameSessionManager {
 
         sendToPlayer(player1, message);
         sendToPlayer(player2, message);
+    }
+
+    /** Creates a fresh game state using the configured variant factory. */
+    public GameLogic createGameLogic(String variantId) {
+        return gameFactory.createGame(variantId);
     }
 
     public boolean isSupportedVariant(String variantId) {

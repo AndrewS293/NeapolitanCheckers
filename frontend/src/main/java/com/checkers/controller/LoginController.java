@@ -2,6 +2,7 @@ package com.checkers.controller;
 
 import com.checkers.Main;
 import com.checkers.api.AuthApi;
+import com.checkers.localization.AppText;
 import com.checkers.model.User;
 import com.checkers.session.SessionManager;
 
@@ -32,7 +33,7 @@ public class LoginController {
 
 
         Label title =
-                new Label("Neapolitan Checkers");
+                new Label(AppText.text("Neapolitan Checkers"));
 
         title.setStyle(
                 "-fx-font-size: 28px; " +
@@ -40,7 +41,7 @@ public class LoginController {
         );
 
         Label subtitle =
-                new Label("Sign in or create an account to play!");
+                new Label(AppText.text("Sign in or create an account to play!"));
         subtitle.setStyle(
         "-fx-font-size: 14px;"
         + "-fx-text-fill: " + AppTheme.MUTED + ";"
@@ -48,12 +49,12 @@ public class LoginController {
         TextField usernameField =
                 new TextField();
 
-        usernameField.setPromptText("Username");
+        usernameField.setPromptText(AppText.text("Username"));
 
         PasswordField passwordField =
                 new PasswordField();
 
-        passwordField.setPromptText("Password");
+        passwordField.setPromptText(AppText.text("Password"));
 
         Label message =
                 new Label();
@@ -63,7 +64,7 @@ public class LoginController {
         AppTheme.stylePrimaryButton(loginButton);
 
         Button registerButton =
-                new Button("Create Account");
+                new Button(AppText.text("Create Account"));
         AppTheme.styleSecondaryButton(registerButton);
 
         loginButton.setOnAction(event -> {
@@ -83,7 +84,7 @@ public class LoginController {
             } catch (Exception e) {
 
                 message.setText(
-                        "Invalid username or password."
+                        AppText.text("Invalid username or password.")
                 );
             }
         });
@@ -108,6 +109,8 @@ public class LoginController {
                 logo,
                 title,
                 subtitle,
+                new Label(AppText.text("Language")),
+                AppText.languagePicker(Main::showLogin),
                 usernameField,
                 passwordField,
                 loginButton,
