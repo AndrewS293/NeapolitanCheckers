@@ -122,33 +122,6 @@ public class GameBoardController {
         this.trainedAgent = trainedAgent;
     }
 
-    /*
-     * Checks whether the player selected Senegalese Checkers.
-     * This keeps the other variants using their normal colors.
-     */
-    private boolean isSenegaleseVariant() {
-        return "SENEGALESE".equals(
-                gameLogic.getConfig().getVariantId());
-    }
-
-    /*
-     * Senegalese Checkers uses green for the playable squares.
-     */
-    private Color getDarkSquareColor() {
-        return isSenegaleseVariant()
-                ? Color.web("#00853F")
-                : GameStyleConfig.DARK_SQUARE_COLOR;
-    }
-
-    /*
-     * Senegalese Checkers uses a light cream color
-     * for the remaining squares.
-     */
-    private Color getLightSquareColor() {
-        return isSenegaleseVariant()
-                ? Color.web("#FFF4C2")
-                : GameStyleConfig.LIGHT_SQUARE_COLOR;
-    }
 
     public Scene createScene() {
         // Displays the name of the selected checkers variant.
@@ -321,13 +294,9 @@ public class GameBoardController {
          * Other variants continue using their original piece colors.
          */
         if (piece.isBlack()) {
-            color = isSenegaleseVariant()
-                    ? Color.web("#FCD116")
-                    : GameStyleConfig.BLACK_PIECE_COLOR;
+            color = GameStyleConfig.BLACK_PIECE_COLOR;
         } else if (piece.isRed()) {
-            color = isSenegaleseVariant()
-                    ? Color.web("#CE1126")
-                    : GameStyleConfig.RED_PIECE_COLOR;
+            color = GameStyleConfig.RED_PIECE_COLOR;
         } else {
             return null;
         }
@@ -565,13 +534,7 @@ public class GameBoardController {
         }
 
         Circle movingPiece = new Circle(getSquareSize() * 0.35);
-        movingPiece.setFill(feedback.red()
-                ? (isSenegaleseVariant()
-                        ? Color.web("#CE1126")
-                        : GameStyleConfig.RED_PIECE_COLOR)
-                : (isSenegaleseVariant()
-                        ? Color.web("#FCD116")
-                        : GameStyleConfig.BLACK_PIECE_COLOR));
+        movingPiece.setFill(feedback.red() ? GameStyleConfig.RED_PIECE_COLOR : GameStyleConfig.BLACK_PIECE_COLOR);
         movingPiece.setStroke(feedback.promoted()
                 ? Color.GOLD : GameStyleConfig.PIECE_OUTLINE_COLOR);
         movingPiece.setStrokeWidth(feedback.promoted() ? 4 : 2);
