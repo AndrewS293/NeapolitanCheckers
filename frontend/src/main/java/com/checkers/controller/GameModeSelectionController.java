@@ -96,12 +96,10 @@ public final class GameModeSelectionController {
     private void refreshModelAvailability() {
         boolean useAi = aiMode.isSelected();
         difficultyPicker.setDisable(!useAi);
-        boolean available = !useAi || ReinforcementLearningTrainer.hasTrainedAgent(
-                variantId, difficultyPicker.getValue());
-        modelStatus.setText(useAi && !available
-                ? AppText.text("No model is packaged for this variant and level. Train it first.")
-                : useAi ? AppText.text("Trained model is available.") : "");
-        startButton.setDisable(!available);
+        modelStatus.setText(!useAi ? "" : ReinforcementLearningTrainer.hasTrainedAgent(
+                variantId, difficultyPicker.getValue())
+                ? AppText.text("Trained model is available.")
+                : AppText.text("AI will use its built-in strategy."));
     }
 
     private void startGame() {

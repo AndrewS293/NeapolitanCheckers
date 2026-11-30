@@ -2,6 +2,7 @@ package com.checkers.variants;
 
 import com.checkers.rules.GameRules;
 import com.checkers.variants.american.AmericanRules;
+import com.checkers.variants.international.InternationalRules;
 import com.checkers.variants.malaysian.MalaysianRules;
 import com.checkers.variants.senegalese.SenegaleseRules;
 import com.checkers.variants.thai.ThaiRules;
@@ -33,6 +34,7 @@ public final class VariantRegistry {
                 new MalaysianRules(),
                 new ThaiRules(),
                 new SenegaleseRules(),
+                new InternationalRules(),
                 new TurkishRules()
             ));
     }

@@ -161,6 +161,28 @@ class GameWebSocketHandlerTest {
         assertNotNull(findMessage(playerOne, "MOVE"));
     }
 
+    @Test
+    void internationalPlayerCanResignOutOfTurnAndOpponentWins() throws Exception {
+        String gameId = "INT01";
+        GameRoom room = sessionManager.createRoom(
+                gameId, 2L, GameVisibility.PUBLIC, null, "INTERNATIONAL");
+        WebSocketSession white = createSession("int-white", "white", gameId);
+        WebSocketSession black = createSession("int-black", "black", gameId);
+        black.getAttributes().put("userId", 3L);
+        handler.afterConnectionEstablished(white);
+        handler.afterConnectionEstablished(black);
+        assertEquals(GameLogic.RED_PLAYER, room.getGameLogic().getCurrentPlayer());
+        gameDatabase.when(() -> GameDAO.completeGame(2L, 1L)).thenReturn(true);
+
+        handler.handleTextMessage(black, new TextMessage("{\"type\":\"RESIGN\"}"));
+
+        gameDatabase.verify(() -> GameDAO.completeGame(2L, 1L));
+        assertEquals(GameLogic.GameState.RED_WON, room.getGameLogic().getGameState());
+        JsonNode completion = findMessage(white, "GAME_RESIGNED");
+        assertEquals(1, completion.path("player").asInt());
+        assertTrue(completion.path("databaseSaved").asBoolean());
+    }
+
     private WebSocketSession createSession(String id, String username, String gameId) throws Exception {
         WebSocketSession session = mock(WebSocketSession.class);
         Map<String, Object> attributes = new HashMap<>();

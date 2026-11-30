@@ -103,6 +103,7 @@ public class GameApi {
         }
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + "/player/" + playerId + "/history"))
+                .timeout(java.time.Duration.ofSeconds(20))
                 .GET()
                 .header("Accept", "application/json")
                 .build();
@@ -116,15 +117,27 @@ public class GameApi {
             Integer winnerPlayer,
             List<Map<String, Object>> moves,
             boolean timedOut) throws Exception {
+        return saveCompletedLocalGame(variantId, opponent, result, winnerPlayer,
+                moves, timedOut ? "TIMEOUT" : "RULES");
+    }
+
+    public JsonNode saveCompletedLocalGame(
+            String variantId,
+            String opponent,
+            String result,
+            Integer winnerPlayer,
+            List<Map<String, Object>> moves,
+            String reason) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("variantId", variantId);
         body.put("opponent", opponent);
         body.put("result", result);
         body.put("winnerPlayer", winnerPlayer);
         body.put("moves", moves);
-        body.put("reason", timedOut ? "TIMEOUT" : "RULES");
+        body.put("reason", reason);
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + "/local/complete"))
+                .timeout(java.time.Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))

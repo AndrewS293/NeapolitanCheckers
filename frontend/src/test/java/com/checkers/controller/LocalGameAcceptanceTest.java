@@ -1,12 +1,21 @@
 package com.checkers.controller;
 
+import com.checkers.api.AuthApi;
+import com.checkers.api.GameApi;
 import com.checkers.logic.GameLogic;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.checkers.logic.Move.TurnMove;
 import com.checkers.variants.GameFactory;
 import com.checkers.variants.VariantRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,7 +88,7 @@ class LocalGameAcceptanceTest {
     //AC 4.1
     @Test
     void aiChoosesACompleteLegalMoveForSenegaleseAndOtherRegisteredVariants() {
-        for (String variantId : List.of("AMERICAN", "MALAYSIAN", "THAI", "SENEGALESE")) {
+        for (String variantId : List.of("AMERICAN", "MALAYSIAN", "THAI", "SENEGALESE", "INTERNATIONAL")) {
             GameLogic game = new GameFactory(variants).createGame(variantId);
             var agent = agentFor(variantId, game.getConfig().getBoardSize(),
                     ReinforcementLearningTrainer.Difficulty.HARD);
@@ -95,6 +104,13 @@ class LocalGameAcceptanceTest {
             play(game, selected);
             assertEquals(GameLogic.RED_PLAYER, game.getCurrentPlayer(), variantId);
         }
+    }
+
+    @Test
+    void internationalVariantIsAvailableInLocalSelector() {
+        assertTrue(VariantSelectionController.variantCardIds().contains("INTERNATIONAL"));
+        assertTrue(new GameFactory(variants).getAvailableVariants().stream()
+                .anyMatch(variant -> variant.id().equals("INTERNATIONAL")));
     }
 
         @Test
@@ -167,6 +183,87 @@ class LocalGameAcceptanceTest {
                 assertEquals(GameLogic.BLACK_PLAYER, game.getCurrentPlayer());
         }
 
+
+    @Test
+    void internationalAiCanRespondUsingTheSameLoaderAsTheGameScreen() throws Exception {
+        GameLogic game = new GameFactory(variants).createGame("INTERNATIONAL");
+        var agent = ReinforcementLearningTrainer.loadOrInitialize(
+                game.getRules(), ReinforcementLearningTrainer.Difficulty.EASY);
+
+        play(game, game.getRules().getLegalTurns(
+                game.getBoard(), game.getCurrentPlayer()).getFirst());
+        assertTrue(ReinforcementLearningTrainer.shouldPlayAsAi(game, agent, false, false));
+
+        TurnMove response = ReinforcementLearningTrainer.selectMove(agent, game);
+        assertNotNull(response);
+        play(game, response);
+        assertEquals(GameLogic.RED_PLAYER, game.getCurrentPlayer());
+    }
+
+    @Test
+    void completedInternationalGameCanBeReadBackFromDeviceStorage(@TempDir Path directory)
+            throws Exception {
+        GameLogic game = new GameFactory(variants).createGame("INTERNATIONAL");
+        var opening = LocalReplayStore.frame(game);
+        play(game, game.getRules().getLegalTurns(
+                game.getBoard(), game.getCurrentPlayer()).getFirst());
+        game.resign(GameLogic.BLACK_PLAYER);
+        var completed = LocalReplayStore.frame(game);
+        LocalReplayStore.save(directory, "International Checkers", "AI", "WIN",
+                List.of(opening, completed), "RESIGNATION");
+
+        var games = LocalReplayStore.load(directory);
+        assertEquals(1, games.size());
+        var positions = games.getFirst().path("positions");
+        assertEquals(2, positions.size());
+        assertEquals("INTERNATIONAL", positions.get(0).path("variantId").asText());
+        assertEquals(100, positions.get(0).path("board").size());
+        assertEquals("IN_PROGRESS", positions.get(0).path("gameState").asText());
+        assertEquals("RED_WON", positions.get(1).path("gameState").asText());
+        assertEquals(1, positions.get(1).path("moveCount").asInt());
+    }
+
+    @Test
+    void uploadsLegacyInternationalReplayAndRemembersDatabaseId(@TempDir Path directory)
+            throws Exception {
+        GameLogic game = new GameFactory(variants).createGame("INTERNATIONAL");
+        var opening = LocalReplayStore.frame(game);
+        TurnMove move = game.getRules().getLegalTurns(
+                game.getBoard(), game.getCurrentPlayer()).getFirst();
+        play(game, move);
+        game.resign(GameLogic.RED_PLAYER);
+        LocalReplayStore.save(directory, "International Checkers", "AI", "LOSS",
+                List.of(opening, LocalReplayStore.frame(game)), "RESIGNATION");
+
+        String file = LocalReplayStore.load(directory).getFirst().path("localFile").asText();
+        ObjectMapper mapper = new ObjectMapper();
+        var legacy = (com.fasterxml.jackson.databind.node.ObjectNode)
+                mapper.readTree(directory.resolve(file).toFile());
+        legacy.remove("reason");
+        mapper.writeValue(directory.resolve(file).toFile(), legacy);
+        AtomicInteger uploads = new AtomicInteger();
+        GameApi api = new GameApi(new AuthApi()) {
+            @Override
+            public JsonNode saveCompletedLocalGame(String variantId, String opponent, String result,
+                    Integer winnerPlayer, List<Map<String, Object>> moves, String reason) {
+                uploads.incrementAndGet();
+                assertEquals("INTERNATIONAL", variantId);
+                assertEquals("AI", opponent);
+                assertEquals("BLACK_WON", result);
+                assertEquals(2, winnerPlayer);
+                assertEquals("RESIGNATION", reason);
+                assertEquals(List.of(Map.of("start", move.steps().getFirst().startIndex(),
+                        "end", move.steps().getFirst().endIndex(), "player", GameLogic.RED_PLAYER,
+                        "gameState", "BLACK_WON")), moves);
+                return mapper.createObjectNode().put("databaseGameId", 42);
+            }
+        };
+
+        assertEquals(42, LocalReplayStore.upload(directory, file, api));
+        assertEquals(42, LocalReplayStore.load(directory).getFirst().path("databaseGameId").asLong());
+        assertEquals(42, LocalReplayStore.upload(directory, file, api));
+        assertEquals(1, uploads.get());
+    }
 
     private ReinforcementLearningTrainer.TrainedAgent agentFor(
             String variantId, int boardSize,

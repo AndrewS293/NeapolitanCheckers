@@ -510,7 +510,7 @@ public final class ReinforcementLearningTrainer {
                 + difficulty.name().toLowerCase() + ".json";
     }
 
-    private static TrainedAgent loadOrInitialize(GameRules rules, Difficulty difficulty)
+    public static TrainedAgent loadOrInitialize(GameRules rules, Difficulty difficulty)
             throws IOException {
         if (hasTrainedAgent(rules.getVariantId(), difficulty)) {
             return loadAgent(rules.getVariantId(), difficulty);
