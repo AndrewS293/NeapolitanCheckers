@@ -1,4 +1,3 @@
-
 package com.checkers.controller;
 
 import com.checkers.Main;
@@ -64,7 +63,6 @@ public class GameBoardController {
             List<Integer> captured) { }
 
     private boolean onlineMode = false;
-    private boolean resignationEndedGame;
     private boolean awaitingServerMove = false;
 
     private String onlineGameId;
@@ -178,12 +176,6 @@ public class GameBoardController {
         });
 
         HBox buttons = new HBox(15, rulesButton, settingsButton, newGameButton, backButton);
-        if (isInternational()) {
-            Button resignButton = new Button(AppText.text("Resign"));
-            AppTheme.styleSecondaryButton(resignButton);
-            resignButton.setOnAction(event -> resignGame());
-            buttons.getChildren().add(2, resignButton);
-        }
         buttons.setAlignment(Pos.CENTER);
 
         HBox timerSection = new HBox(
@@ -214,31 +206,6 @@ public class GameBoardController {
             startLocalTimer();
         }
         return new Scene(sceneRoot);
-    }
-
-    private void resignGame() {
-        if (gameLogic.isGameOver()) return;
-
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
-                AppText.text("Resign this game?"), ButtonType.OK, ButtonType.CANCEL);
-        if (confirmation.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK
-                || gameLogic.isGameOver()) {
-            return;
-        }
-
-        if (onlineMode) {
-            if (webSocketClient != null) {
-                webSocketClient.send("{\"type\":\"RESIGN\"}");
-            }
-            return;
-        }
-
-        int resigningPlayer = aiOpponent ? GameLogic.RED_PLAYER : gameLogic.getCurrentPlayer();
-        gameLogic.resign(resigningPlayer);
-        resignationEndedGame = true;
-        refreshBoard();
-        updateGameStatus();
-        showGameOverMessage();
     }
 
     private int getBoardSize() {
@@ -384,16 +351,9 @@ public class GameBoardController {
         legalDestinations = Collections.emptyList();
         gameOverMessageShown = false;
         timeoutEndedGame = false;
-        resignationEndedGame = false;
         onlineCompletionConfirmed = false;
         onlineCompletionSaved = true;
         awaitingServerMove = false;
-        localGameSaveStarted = false;
-        localGameMoves.clear();
-        localReplayFrames.clear();
-        if (localGameApi != null) {
-            localReplayFrames.add(LocalReplayStore.frame(gameLogic));
-        }
         gameSecondsRemaining = GAME_DURATION_SECONDS;
         moveSecondsRemaining = MOVE_DURATION_SECONDS;
         if (root != null) {
@@ -736,7 +696,7 @@ public class GameBoardController {
                     + "and capture forward; kings move one diagonal square in either direction.";
             case "MALAYSIAN" -> "Malaysian Draughts: kings can travel along a diagonal. "
                     + "Choose a longest available capture sequence; declining a capture can forfeit a piece.";
-            case "INTERNATIONAL" -> "International Checkers: White moves first. Men can capture "
+            case "INTERNATIONAL" -> "International Draughts: White moves first. Men can capture "
                     + "backward and kings can fly along diagonals. Choose a longest available "
                     + "capture sequence. Captured pieces are removed and promotion is checked "
                     + "after the whole sequence.";
@@ -1181,7 +1141,6 @@ public class GameBoardController {
             throw new IllegalArgumentException("Local game persistence settings are required.");
         }
         localGameApi = gameApi;
-        localReplayFrames.add(LocalReplayStore.frame(gameLogic));
         aiOpponent = options.opponent() == LocalGameOptions.Opponent.AI;
     }
 
@@ -1213,7 +1172,6 @@ public class GameBoardController {
         move.put("gameState", gameLogic.getGameState().name());
         move.put("opponent", aiOpponent ? "AI" : "HUMAN");
         localGameMoves.add(move);
-        localReplayFrames.add(LocalReplayStore.frame(gameLogic));
     }
 
     private void saveCompletedLocalGame() {
@@ -1238,20 +1196,17 @@ public class GameBoardController {
             completedMoves.getLast().put("gameState", gameLogic.getGameState().name());
         }
         String opponent = aiOpponent ? "AI" : "HUMAN";
-        String variantId = gameLogic.getConfig().getVariantId();
-        String variant = gameLogic.getRules().getDisplayName();
-        String result = gameLogic.getGameState().name();
-        String reason = resignationEndedGame ? "RESIGNATION" : timeoutEndedGame ? "TIMEOUT" : "RULES";
-        String outcome = winnerPlayer == null ? "TIE" : winnerPlayer == 1 ? "WIN" : "LOSS";
-        var user = SessionManager.getCurrentUser();
-        Long userId = user == null ? null : user.getId();
-        List<ObjectNode> frames = new ArrayList<>(localReplayFrames);
-        frames.set(frames.size() - 1, LocalReplayStore.frame(gameLogic));
+        
 
         CompletableFuture.runAsync(() -> {
             try {
                 JsonNode saved = localGameApi.saveCompletedLocalGame(
-                        variantId, opponent, result, winnerPlayer, completedMoves, reason);
+                    gameLogic.getConfig().getVariantId(),
+                        opponent,
+                        gameLogic.getGameState().name(),
+                        winnerPlayer,
+                        completedMoves,
+                        timeoutEndedGame);
                 long databaseGameId = saved.path("databaseGameId").asLong(-1);
                 if (databaseGameId <= 0) {
                     throw new IllegalStateException(
@@ -1268,19 +1223,11 @@ public class GameBoardController {
             } catch (Exception exception) {
                 System.err.println("Could not save completed local game: "
                         + exception.getMessage());
-                if (userId != null) {
-                    try {
-                        LocalReplayStore.save(LocalReplayStore.directory(userId), variant, opponent, outcome, frames, reason);
-                        Platform.runLater(() -> {
-                            completionStatus.setText(AppText.text("Replay saved on this device."));
-                            revealCompletionActions();
-                        });
-                        return;
-                    } catch (java.io.IOException localFailure) {
-                        System.err.println("Could not save local replay: " + localFailure.getMessage());
-                    }
-                }
-                Platform.runLater(() -> failCompletionSave(exception.getMessage()));
+                    Platform.runLater(() -> {
+                        gameStatus.setText(AppText.text(
+                                "Game over. Saving to the database failed."));
+                        failCompletionSave(exception.getMessage());
+                    });
             }
         });
     }
@@ -1385,26 +1332,22 @@ public class GameBoardController {
                     });
                 }
 
-                case "GAME_FINISHED", "GAME_RESIGNED" -> {
+                case "GAME_FINISHED" -> {
                     long databaseGameId = message.path("databaseGameId").asLong(-1);
                     int winnerPlayer = message.path("player").asInt(0);
                     boolean databaseSaved = message.path(
                             "databaseSaved").asBoolean(true);
                     String finishMessage = message.path("message").asText();
-                    boolean resigned = "GAME_RESIGNED".equals(type);
                     Platform.runLater(() -> {
                         onlineCompletionSaved = databaseSaved;
                         onlineCompletionConfirmed = true;
                         if (!gameLogic.isGameOver() && winnerPlayer > 0) {
                             int winner = winnerPlayer == 1
                                     ? GameLogic.RED_PLAYER : GameLogic.BLACK_PLAYER;
-                            if (resigned) {
-                                gameLogic.resign(winner == GameLogic.RED_PLAYER
-                                        ? GameLogic.BLACK_PLAYER : GameLogic.RED_PLAYER);
-                            } else {
+                            
                                 gameLogic.finishByTimeout(winner);
                                 timeoutEndedGame = true;
-                            }
+                            
                             refreshBoard();
                         }
                         gameStatus.setText(databaseGameId > 0

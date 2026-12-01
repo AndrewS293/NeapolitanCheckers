@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -85,6 +86,43 @@ class GameControllerLocalPersistenceTest {
             assertEquals(401, response.getStatusCode().value());
             gameDatabase.verifyNoInteractions();
             moveDatabase.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void completedLocalGameNormalizesInternationalDraughtsDisplayName() throws Exception {
+        GameSessionManager sessionManager = new GameSessionManager(
+                new GameFactory(VariantRegistry.defaults()));
+        GameController controller = new GameController(sessionManager);
+        HttpSession session = mock(HttpSession.class);
+        when(session.getAttribute("userId")).thenReturn(17L);
+
+        Map<String, Object> request = Map.of(
+                "variantId", "INTERNATIONAL",
+                "opponent", "AI",
+                "result", "RED_WON",
+                "winnerPlayer", 1,
+                "moves", List.of(Map.of(
+                        "start", 61,
+                        "end", 50,
+                        "gameState", "RED_WON")));
+
+        try (var gameDatabase = mockStatic(GameDAO.class);
+             var moveDatabase = mockStatic(MoveDAO.class)) {
+            gameDatabase.when(() -> GameDAO.createGame(
+                    anyString(), eq("INTERNATIONAL"))).thenReturn(91L);
+            gameDatabase.when(() -> GameDAO.registerPlayer(91L, 17L, 1))
+                    .thenReturn(true);
+            moveDatabase.when(() -> MoveDAO.saveMove(
+                    eq(91L), eq(17L), eq(1), anyMap())).thenReturn(true);
+            gameDatabase.when(() -> GameDAO.completeGame(91L, 17L))
+                    .thenReturn(true);
+
+            var response = controller.completeLocalGame(request, session);
+
+            assertEquals(200, response.getStatusCode().value());
+            gameDatabase.verify(() -> GameDAO.createGame(
+                    anyString(), eq("INTERNATIONAL")));
         }
     }
 }

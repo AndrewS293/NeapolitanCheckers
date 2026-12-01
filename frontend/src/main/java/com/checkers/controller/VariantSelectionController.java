@@ -35,7 +35,7 @@ public class VariantSelectionController {
                         new VariantCardInfo("Thai Checkers", "THAI",
                                         "8 x 8 board - 8 pieces per player",
                                         "Forward-moving men, flying kings, and multi-capture turns."),
-                        new VariantCardInfo("International Checkers", "INTERNATIONAL",
+                        new VariantCardInfo("International Draughts", "INTERNATIONAL",
                                         "10 x 10 board - 20 pieces per player",
                                         "Flying kings and compulsory maximum captures."),
                         new VariantCardInfo("Senegalese Checkers", "SENEGALESE",

@@ -167,8 +167,8 @@ public class GameController {
                     .body(Map.of("error", "A completed game is required."));
         }
 
-        String variantId = request.get("variantId") instanceof String value
-                ? value : "";
+        String variantId = canonicalVariantId(
+                request.get("variantId") instanceof String value ? value : "");
         String opponent = request.get("opponent") instanceof String value
                 ? value : "";
         String result = request.get("result") instanceof String value
@@ -328,6 +328,27 @@ public class GameController {
         } catch (NumberFormatException | ArithmeticException e) {
             return null;
         }
+    }
+
+    private static String canonicalVariantId(String variantId) {
+        if (variantId == null) {
+            return "";
+        }
+
+        String normalized = variantId.trim()
+                .replace(" ", "")
+                .replace("-", "")
+                .toUpperCase(java.util.Locale.ROOT);
+
+        return switch (normalized) {
+            case "AMERICANCHECKERS", "AMERICAN" -> "AMERICAN";
+            case "MALAYSIANCHECKERS", "MALAYSIANDRAUGHTS", "MALAYSIAN" -> "MALAYSIAN";
+            case "THAICHECKERS", "THAIDRAUGHTS", "THAI" -> "THAI";
+            case "TURKISHCHECKERS", "TURKISHDRAUGHTS", "TURKISH" -> "TURKISH";
+            case "SENEGALESECHECKERS", "SENEGALESEDRAUGHTS", "SENEGALESE" -> "SENEGALESE";
+            case "INTERNATIONALCHECKERS", "INTERNATIONALDRAUGHTS", "INTERNATIONAL" -> "INTERNATIONAL";
+            default -> variantId.trim().toUpperCase(java.util.Locale.ROOT);
+        };
     }
 
     @GetMapping("/{databaseGameId}/replay")

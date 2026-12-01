@@ -16,7 +16,7 @@ public class GameApi {
         //sends info to our gamecontroller to create/join/get games
 
     private static final String BASE_URL =
-        BackendEndpoint.http("/api/games");
+        "https://neapolitancheckers.onrender.com/api/games";
 
     private final HttpClient client;
     private final ObjectMapper mapper;
@@ -31,7 +31,7 @@ public class GameApi {
 
         String url = BASE_URL
                 + "?visibility=" + visibility
-                + "&variantId=" + variantId;
+                + "&variantId=" + canonicalVariantId(variantId);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -129,7 +129,7 @@ public class GameApi {
             List<Map<String, Object>> moves,
             String reason) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("variantId", variantId);
+        body.put("variantId", canonicalVariantId(variantId));
         body.put("opponent", opponent);
         body.put("result", result);
         body.put("winnerPlayer", winnerPlayer);
@@ -212,5 +212,26 @@ public class GameApi {
         }
 
         return body;
+    }
+
+    private static String canonicalVariantId(String variant) {
+        if (variant == null) {
+            return "";
+        }
+
+        String normalized = variant.trim()
+                .replace(" ", "")
+                .replace("-", "")
+                .toUpperCase(java.util.Locale.ROOT);
+
+        return switch (normalized) {
+            case "AMERICANCHECKERS", "AMERICAN" -> "AMERICAN";
+            case "MALAYSIANCHECKERS", "MALAYSIANDRAUGHTS", "MALAYSIAN" -> "MALAYSIAN";
+            case "THAICHECKERS", "THAIDRAUGHTS", "THAI" -> "THAI";
+            case "TURKISHCHECKERS", "TURKISHDRAUGHTS", "TURKISH" -> "TURKISH";
+            case "SENEGALESECHECKERS", "SENEGALESEDRAUGHTS", "SENEGALESE" -> "SENEGALESE";
+            case "INTERNATIONALCHECKERS", "INTERNATIONALDRAUGHTS", "INTERNATIONAL" -> "INTERNATIONAL";
+            default -> variant.trim().toUpperCase(java.util.Locale.ROOT);
+        };
     }
 }

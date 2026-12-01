@@ -103,7 +103,8 @@ final class LocalReplayStore {
         }
 
         JsonNode positions = replay.path("positions");
-        String variantId = positions.get(0).path("variantId").asText();
+        String variantId = canonicalVariantId(
+                positions.get(0).path("variantId").asText());
         GameLogic game = new GameFactory(VariantRegistry.defaults()).createGame(variantId);
         List<Map<String, Object>> moves = reconstructMoves(game, positions);
         String result = positions.get(positions.size() - 1).path("gameState").asText();
@@ -172,6 +173,27 @@ final class LocalReplayStore {
             game.move((int) matchingMove.get("start"), (int) matchingMove.get("end"));
         }
         return moves;
+    }
+
+    private static String canonicalVariantId(String variant) {
+        if (variant == null) {
+            return "";
+        }
+
+        String normalized = variant.trim()
+                .replace(" ", "")
+                .replace("-", "")
+                .toUpperCase(java.util.Locale.ROOT);
+
+        return switch (normalized) {
+            case "AMERICANCHECKERS", "AMERICAN" -> "AMERICAN";
+            case "MALAYSIANCHECKERS", "MALAYSIANDRAUGHTS", "MALAYSIAN" -> "MALAYSIAN";
+            case "THAICHECKERS", "THAIDRAUGHTS", "THAI" -> "THAI";
+            case "TURKISHCHECKERS", "TURKISHDRAUGHTS", "TURKISH" -> "TURKISH";
+            case "SENEGALESECHECKERS", "SENEGALESEDRAUGHTS", "SENEGALESE" -> "SENEGALESE";
+            case "INTERNATIONALCHECKERS", "INTERNATIONALDRAUGHTS", "INTERNATIONAL" -> "INTERNATIONAL";
+            default -> variant.trim().toUpperCase(java.util.Locale.ROOT);
+        };
     }
 
     static Path directory(long userId) {

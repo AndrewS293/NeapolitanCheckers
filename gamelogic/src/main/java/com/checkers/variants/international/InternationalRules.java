@@ -12,7 +12,7 @@ public final class InternationalRules extends MaximumCaptureRules {
             GameConfig.SquareLayout.DARK_SQUARES_ONLY, true);
 
     @Override public String getVariantId() { return ID; }
-    @Override public String getDisplayName() { return "International Checkers"; }
+    @Override public String getDisplayName() { return "International Draughts"; }
     @Override public GameConfig getConfig() { return CONFIG; }
 
     @Override public int getDrawTurnLimit() { return 50; }
@@ -45,5 +45,23 @@ public final class InternationalRules extends MaximumCaptureRules {
             case 3 -> 32;
             default -> 0;
         };
+    }
+
+    public InternationalRules() {
+    }
+
+    public InternationalRules(GameConfig config) {
+        if (config == null || !ID.equals(config.getVariantId())) {
+            throw new IllegalArgumentException(
+                    "Configuration does not match International Draughts rules.");
+        }
+        if (config.getBoardSize() != CONFIG.getBoardSize()
+                || config.getStartingRowsPerPlayer() != CONFIG.getStartingRowsPerPlayer()
+                || config.getPiecesPerPlayer() != CONFIG.getPiecesPerPlayer()
+                || config.getSquareLayout() != CONFIG.getSquareLayout()
+                || config.isBottomLeftDark() != CONFIG.isBottomLeftDark()) {
+            throw new IllegalArgumentException(
+                    "International Draughts configuration is invalid.");
+        }
     }
 }

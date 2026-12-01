@@ -87,14 +87,14 @@ public class GameLobbyController {
                 "Thai Draughts",
                 "8 × 8 Board",
                 "Flying kings with two rows of pieces.",
-                false);
+                true);
 
         Button turkishButton = createVariantButton(
                 "TURKISH",
                 "Turkish Draughts",
                 "8 × 8 Board",
                 "Horizontal and vertical moves with maximum captures.",
-                false);
+                true);
 
         // Creates the selectable Senegalese Checkers card.
         senegaleseVariantButton = createVariantButton(
@@ -106,7 +106,7 @@ public class GameLobbyController {
 
         internationalVariantButton = createVariantButton(
                 "INTERNATIONAL",
-                "International Checkers",
+                "International Draughts",
                 "10 × 10 Board",
                 "Flying kings and compulsory maximum captures.",
                 true);
@@ -610,7 +610,7 @@ public class GameLobbyController {
             case "MALAYSIAN" -> "Malaysian Draughts";
             case "THAI" -> "Thai Draughts";
             case "TURKISH" -> "Turkish Draughts";
-            case "INTERNATIONAL" -> "International Checkers";
+            case "INTERNATIONAL" -> "International Draughts";
             case "SENEGALESE" -> "Senegalese Checkers";
             default -> variantId;
         });

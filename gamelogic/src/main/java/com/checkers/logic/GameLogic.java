@@ -1,4 +1,3 @@
-
 package com.checkers.logic;
 
 import com.checkers.config.GameConfig;
@@ -92,6 +91,7 @@ public class GameLogic {
             case "MALAYSIAN" -> new MalaysianRules(config);
             case "SENEGALESE" -> new SenegaleseRules(config);
             case "THAI" -> new ThaiRules(config);
+            case "INTERNATIONAL" -> new InternationalRules(config);
             default -> throw new IllegalArgumentException(
                     "No rules implementation is registered for variant: "
                     + config.getVariantId());
