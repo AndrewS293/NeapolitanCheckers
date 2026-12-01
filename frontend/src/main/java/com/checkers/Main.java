@@ -136,8 +136,8 @@ public class Main extends Application {
         ReinforcementLearningTrainer.TrainedAgent agent;
         try {
             agent = options.opponent() == LocalGameOptions.Opponent.AI
-                    ? ReinforcementLearningTrainer.loadAgent(
-                            variantId, options.difficulty())
+                    ? ReinforcementLearningTrainer.loadOrInitialize(
+                            game.getRules(), options.difficulty())
                     : null;
         } catch (java.io.IOException exception) {
             new javafx.scene.control.Alert(

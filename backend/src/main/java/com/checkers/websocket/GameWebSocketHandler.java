@@ -13,7 +13,7 @@ import com.checkers.logic.GameLogic;
 // Add these imports:
 import com.checkers.database.MoveDAO;
 import com.checkers.database.GameDAO;
-import com.checkers.logic.Move;
+import com.checkers.logic.Move.MoveStep;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -325,10 +325,37 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String winner = room.getUsername(winnerPlayer);
         sendGameFinished(
                 room,
+                "GAME_FINISHED",
                 winnerPlayer,
                 winner,
                 winner + " won on time.",
                 persisted);
+    }
+
+    private void handleResignation(GameRoom room, WebSocketSession session, int playerNumber) {
+        int winnerPlayer = playerNumber == 1 ? 2 : 1;
+        Long winnerUserId;
+        synchronized (room) {
+            if (room.getStatus() != GameRoom.Status.ACTIVE
+                    || room.getPlayerNumber(session) != playerNumber) {
+                return;
+            }
+            int resigningColor = playerNumber == 1
+                    ? GameLogic.RED_PLAYER : GameLogic.BLACK_PLAYER;
+            room.getGameLogic().resign(resigningColor);
+            room.finish();
+            winnerUserId = room.getUserId(winnerPlayer);
+        }
+
+        String gameId = room.getGameId();
+        sessionManager.stopGameTimer(gameId);
+        String resigningPlayer = room.getUsername(playerNumber);
+        broadcast(gameId, "GAME_COMPLETING", winnerPlayer,
+                resigningPlayer, "Player resigned. Saving the result...");
+        boolean persisted = winnerUserId != null
+                && GameDAO.completeGame(room.getDatabaseGameId(), winnerUserId);
+        sendGameFinished(room, "GAME_RESIGNED", winnerPlayer, room.getUsername(winnerPlayer),
+                resigningPlayer + " resigned.", persisted);
     }
 
     private void sendTimerUpdate(GameRoom room) {
@@ -349,12 +376,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private void sendGameFinished(
             GameRoom room,
+            String type,
             int winnerPlayer,
             String username,
             String message,
             boolean persisted) {
         WebSocketMessage finished = new WebSocketMessage(
-                "GAME_FINISHED",
+                type,
                 room.getGameId(),
                 winnerPlayer,
                 room.getPlayerCount(),
@@ -436,6 +464,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String type = incoming.hasNonNull("type")
                 ? incoming.get("type").asText()
                 : "";
+
+        if ("RESIGN".equals(type) && "INTERNATIONAL".equals(room.getVariantId())) {
+            handleResignation(room, session, playerNumber);
+            return;
+        }
 
         if (!"MOVE".equals(type)) {
             sendMessage(session, new WebSocketMessage(
@@ -556,7 +589,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             // Test the move without changing the live game.
             GameLogic temporaryGame = currentGame.copy();
 
-            if (!temporaryGame.move(start, end)) {
+            MoveStep acceptedMove = temporaryGame.applyMoveStep(start, end);
+            if (acceptedMove == null) {
                 sendMessage(session, new WebSocketMessage(
                         "ERROR", gameId, playerNumber,
                         room.getPlayerCount(), room.getStatus().name(),
@@ -565,9 +599,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
-            Move acceptedMove = new Move(start, end);
-
-            boolean capture = acceptedMove.isJump(temporaryGame.getBoard());
+            boolean capture = acceptedMove.isCapture();
             boolean wasKing = currentGame.getBoard()
                     .getPiece(start).isKing();
             boolean king = temporaryGame.getBoard()
@@ -586,13 +618,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             List<String> capturedSquares = new ArrayList<>();
 
             if (capture) {
-                Board movedBoard = temporaryGame.getBoard();
-                int capturedIndex = acceptedMove.getMiddleSquare(movedBoard);
+                int capturedIndex = acceptedMove.capturedIndex();
 
                 capturedSquares.add(
-                        "" + (char) ('a' + movedBoard.colOf(capturedIndex))
-                                + (movedBoard.getBoardSize()
-                                        - movedBoard.rowOf(capturedIndex))
+                        "" + (char) ('a' + currentBoard.colOf(capturedIndex))
+                                + (boardSize
+                                        - currentBoard.rowOf(capturedIndex))
                 );
             }
 
@@ -730,6 +761,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         == GameLogic.GameState.DRAW;
                 sendGameFinished(
                         room,
+                        "GAME_FINISHED",
                         playerNumber,
                         username,
                         draw ? "Game ended in a draw."

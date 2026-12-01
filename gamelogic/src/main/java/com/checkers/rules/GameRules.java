@@ -74,4 +74,9 @@ public interface GameRules {
     default boolean requiresMaximumCapture() { return false; }
     /** Positive value enables a no-progress draw limit; non-positive disables it. */
     default int getDrawTurnLimit() { return 80; }
+
+    default boolean resetsDrawOnManMove() { return false; }
+
+    /** Number of single-player turns allowed after this material first appears. */
+    default int getEndgameDrawTurnLimit(Board board) { return 0; }
 }

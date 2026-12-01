@@ -186,7 +186,7 @@ public class GameController {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Invalid local game opponent."));
         }
-        if (!"RULES".equals(reason) && !"TIMEOUT".equals(reason)) {
+        if (!List.of("RULES", "TIMEOUT", "RESIGNATION").contains(reason)) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Invalid game completion reason."));
         }
@@ -195,9 +195,9 @@ public class GameController {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "A completed game result is required."));
         }
-        if ("TIMEOUT".equals(reason) && "DRAW".equals(result)) {
+        if (!"RULES".equals(reason) && "DRAW".equals(result)) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "A timeout must have a winning player."));
+                    .body(Map.of("error", "A timeout or resignation must have a winning player."));
         }
         if (winnerValue != null
                 && (winnerPlayer == null || (winnerPlayer != 1 && winnerPlayer != 2))) {
@@ -216,10 +216,10 @@ public class GameController {
                     .body(Map.of("error", "Winner does not match the game result."));
         }
         if (!(request.get("moves") instanceof List<?> moves)
-                || (moves.isEmpty() && !"TIMEOUT".equals(reason))) {
+                || (moves.isEmpty() && "RULES".equals(reason))) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error",
-                    "Completed games must include their moves unless the result is a timeout."));
+                    "Completed games must include their moves unless the result is a timeout or resignation."));
         }
 
         List<Map<String, Object>> savedMoves = new ArrayList<>();

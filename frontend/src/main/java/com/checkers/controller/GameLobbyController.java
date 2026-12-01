@@ -40,6 +40,7 @@ public class GameLobbyController {
 
     private Button americanVariantButton;
     private Button malaysianVariantButton;
+    private Button internationalVariantButton;
     // Button used to select Senegalese Checkers in the online lobby.
     private Button senegaleseVariantButton;
 
@@ -103,6 +104,13 @@ public class GameLobbyController {
                 "Backward captures, flying kings, and maximum captures.",
                 true);
 
+        internationalVariantButton = createVariantButton(
+                "INTERNATIONAL",
+                "International Checkers",
+                "10 × 10 Board",
+                "Flying kings and compulsory maximum captures.",
+                true);
+
         updateVariantCardStyles();
 
         GridPane variantsGrid = new GridPane();
@@ -120,10 +128,8 @@ public class GameLobbyController {
         variantsGrid.add(malaysianVariantButton, 1, 0);
         variantsGrid.add(thaiButton, 0, 1);
         variantsGrid.add(turkishButton, 1, 1);
-        // Places Senegalese Checkers on a new full-width row.
-        variantsGrid.add(senegaleseVariantButton, 0, 2, 2, 1);
-        senegaleseVariantButton.setPrefWidth(472);
-        senegaleseVariantButton.setMaxWidth(Double.MAX_VALUE);
+        variantsGrid.add(senegaleseVariantButton, 0, 2);
+        variantsGrid.add(internationalVariantButton, 1, 2);
 
         Button createPublicButton = new Button(AppText.text("Create Public Game"));
         createPublicButton.setOnAction(event -> createGame("PUBLIC"));
@@ -212,6 +218,11 @@ public class GameLobbyController {
             malaysianVariantButton.setStyle(
                     variantButtonStyle(
                             selectedVariantId.equals("MALAYSIAN")));
+        }
+
+        if (internationalVariantButton != null) {
+            internationalVariantButton.setStyle(
+                    variantButtonStyle(selectedVariantId.equals("INTERNATIONAL")));
         }
 
         // Highlights the Senegalese card when the player selects it.
@@ -599,6 +610,7 @@ public class GameLobbyController {
             case "MALAYSIAN" -> "Malaysian Draughts";
             case "THAI" -> "Thai Draughts";
             case "TURKISH" -> "Turkish Draughts";
+            case "INTERNATIONAL" -> "International Checkers";
             case "SENEGALESE" -> "Senegalese Checkers";
             default -> variantId;
         });

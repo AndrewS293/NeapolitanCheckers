@@ -3,10 +3,14 @@ package com.checkers.controller;
 import com.checkers.database.GameDAO;
 import com.checkers.database.MoveDAO;
 import com.checkers.websocket.GameSessionManager;
+import com.checkers.variants.GameFactory;
+import com.checkers.variants.VariantRegistry;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 
@@ -17,16 +21,16 @@ import static org.mockito.Mockito.*;
 class GameControllerLocalPersistenceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Test
-    void completedLocalGameSavesMovesAndReturnsItsDatabaseId() throws Exception {
-        GameSessionManager sessionManager = mock(GameSessionManager.class);
-        when(sessionManager.isSupportedVariant("AMERICAN")).thenReturn(true);
+    @ParameterizedTest
+    @ValueSource(strings = {"AMERICAN", "INTERNATIONAL"})
+    void completedLocalGameSavesMovesAndReturnsItsDatabaseId(String variantId) throws Exception {
+        GameSessionManager sessionManager = new GameSessionManager(new GameFactory(VariantRegistry.defaults()));
         GameController controller = new GameController(sessionManager);
         HttpSession session = mock(HttpSession.class);
         when(session.getAttribute("userId")).thenReturn(17L);
         Map<String, Object> request = objectMapper.readValue("""
                 {
-                  "variantId": "AMERICAN",
+                  "variantId": "%s",
                   "opponent": "AI",
                   "result": "RED_WON",
                   "winnerPlayer": 1,
@@ -42,12 +46,12 @@ class GameControllerLocalPersistenceTest {
                     }
                   ]
                 }
-                """, new TypeReference<>() {});
+                """.formatted(variantId), new TypeReference<>() {});
 
         try (var gameDatabase = mockStatic(GameDAO.class);
              var moveDatabase = mockStatic(MoveDAO.class)) {
             gameDatabase.when(() -> GameDAO.createGame(
-                    anyString(), eq("AMERICAN"))).thenReturn(91L);
+                    anyString(), eq(variantId))).thenReturn(91L);
             gameDatabase.when(() -> GameDAO.registerPlayer(91L, 17L, 1))
                     .thenReturn(true);
             moveDatabase.when(() -> MoveDAO.saveMove(

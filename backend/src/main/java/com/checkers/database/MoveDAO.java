@@ -3,7 +3,6 @@ package com.checkers.database;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
-import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.*;
@@ -17,20 +16,6 @@ public final class MoveDAO {
             .build();
 
     private MoveDAO() {
-    }
-
-    private static HttpRequest.Builder request(String path) {
-        String key = SupabaseConfig.API_KEY;
-        if (key == null || key.isBlank()) {
-            throw new IllegalStateException("Supabase API key is not configured.");
-        }
-
-        return HttpRequest.newBuilder(
-                        URI.create(SupabaseConfig.URL + "/rest/v1/" + path))
-                .timeout(Duration.ofSeconds(20))
-                .header("apikey", key)
-                .header("Authorization", "Bearer " + key)
-                .header("Accept", "application/json");
     }
 
     public static boolean saveMove(
@@ -75,7 +60,7 @@ public final class MoveDAO {
             entry.put("move_number", moveNumber);
             entry.put("move_data", moveData);
 
-            HttpRequest req = request("game_moves")
+            HttpRequest req = SupabaseConfig.request("game_moves")
                     .header("Content-Type", "application/json")
                     .header("Prefer", "return=minimal")
                     .POST(HttpRequest.BodyPublishers.ofString(
@@ -120,7 +105,7 @@ public final class MoveDAO {
                     + "&order=move_number.desc&limit=1";
 
             HttpResponse<String> res = CLIENT.send(
-                    request(path).GET().build(),
+                    SupabaseConfig.request(path).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
 
             if (res.statusCode() < 200 || res.statusCode() >= 300) {
@@ -161,7 +146,7 @@ public final class MoveDAO {
                         + "&limit=500";
 
                 HttpResponse<String> res = CLIENT.send(
-                        request(path).GET().build(),
+                        SupabaseConfig.request(path).GET().build(),
                         HttpResponse.BodyHandlers.ofString());
 
                 if (res.statusCode() < 200 || res.statusCode() >= 300) {
@@ -190,10 +175,6 @@ public final class MoveDAO {
 
                     all.add(move);
                     last = number;
-                }
-
-                if (page.size() < 500) {
-                    break;
                 }
             }
 

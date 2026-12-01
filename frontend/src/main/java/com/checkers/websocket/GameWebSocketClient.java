@@ -1,5 +1,6 @@
 package com.checkers.websocket;
 
+import com.checkers.api.BackendEndpoint;
 import com.checkers.localization.AppText;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,7 +18,7 @@ import java.util.function.Consumer;
 public class GameWebSocketClient implements WebSocket.Listener {
 
     private static final String WS_URL =
-        "wss://neapolitancheckers.onrender.com/online";
+        BackendEndpoint.websocket("/online");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private volatile Consumer<JsonNode> messageHandler;

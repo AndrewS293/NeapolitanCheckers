@@ -2,11 +2,13 @@ package com.checkers.controller;
 
 import com.checkers.Main;
 import com.checkers.api.GameApi;
+import com.checkers.logic.Piece;
 import com.checkers.model.User;
 import com.checkers.session.SessionManager;
 import com.checkers.localization.AppText;
 import com.fasterxml.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.application.Platform;
@@ -18,8 +20,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.GridPane;
@@ -36,7 +41,8 @@ public class ReplayController {
         private final GameApi gameApi;
 
         // Stores the selected game's database ID.
-        private long selectedGameId = -1;
+        private ReplayGame selectedGame;
+        private int historyRequest;
 
         // Stores the position currently displayed on the replay board.
         private int currentReplayPosition = 0;
@@ -83,48 +89,22 @@ public class ReplayController {
                 historyTable.setPlaceholder(
                                 new Label(AppText.text("No completed games were found.")));
 
-                // This button will open the replay viewer in the next step.
                 Button watchReplayButton = new Button(AppText.text("Watch Selected Replay"));
                 AppTheme.stylePrimaryButton(watchReplayButton);
-                watchReplayButton.setDisable(true);
+                watchReplayButton.disableProperty().bind(
+                                historyTable.getSelectionModel().selectedItemProperty().isNull()
+                                                .or(historyTable.disableProperty()));
 
-                // Enables the replay button after the user selects a game.
-                historyTable.getSelectionModel()
-                                .selectedItemProperty()
-                                .addListener((observable, oldGame, selectedGame) -> {
-                                        if (selectedGame != null) {
-                                                selectedGameId = selectedGame.gameId();
-                                                watchReplayButton.setDisable(false);
-
-                                                statusLabel.setText(
-                                                                AppText.text("Selected Game #{0}", selectedGameId));
-                                        }
-                                });
-
-                // Opens the replay viewer for the selected game.
                 watchReplayButton.setOnAction(event -> {
-                        if (selectedGameId <= 0) {
-                                statusLabel.setText("Please select a game first.");
-                                return;
-                        }
-
-                        statusLabel.setText(
-                                        "Opening replay for Game #" + selectedGameId + "...");
-
-                        // Replaces the history screen with the replay viewer.
-                        watchReplayButton.getScene().setRoot(
-                                        createReplayViewer());
+                        selectedGame = historyTable.getSelectionModel().getSelectedItem();
+                        watchReplayButton.getScene().setRoot(createReplayViewer());
                 });
 
                 Button refreshButton = new Button(AppText.text("Refresh History"));
                 AppTheme.styleSecondaryButton(refreshButton);
 
                 // Reloads the completed games from the database.
-                refreshButton.setOnAction(event -> {
-                        selectedGameId = -1;
-                        watchReplayButton.setDisable(true);
-                        loadHistory(historyTable, statusLabel);
-                });
+                refreshButton.setOnAction(event -> loadHistory(historyTable, statusLabel));
 
                 Button backButton = new Button(AppText.text("Back to Main Menu"));
                 AppTheme.styleSecondaryButton(backButton);
@@ -146,6 +126,7 @@ public class ReplayController {
                                 historyTable,
                                 statusLabel);
                 centerContent.setAlignment(Pos.CENTER);
+                VBox.setVgrow(historyTable, Priority.ALWAYS);
 
                 BorderPane root = new BorderPane();
                 root.setPadding(new Insets(30));
@@ -169,7 +150,10 @@ public class ReplayController {
         private TableView<ReplayGame> createHistoryTable() {
 
                 TableView<ReplayGame> table = new TableView<>();
-                table.setPrefHeight(500);
+                table.setFixedCellSize(40);
+                table.setStyle("-fx-background-color: white; -fx-border-color: " + AppTheme.BORDER
+                                + "; -fx-background-radius: 8; -fx-border-radius: 8;"
+                                + " -fx-font-family: 'System'; -fx-font-size: 14px;");
                 table.setColumnResizePolicy(
                                 TableView.CONSTRAINED_RESIZE_POLICY);
 
@@ -179,7 +163,8 @@ public class ReplayController {
 
                 TableColumn<ReplayGame, String> idColumn = new TableColumn<>(AppText.text("Game ID"));
                 idColumn.setCellValueFactory(game -> new ReadOnlyStringWrapper(
-                                String.valueOf(game.getValue().gameId())));
+                                game.getValue().gameId() > 0
+                                                ? Long.toString(game.getValue().gameId()) : AppText.text("Pending sync")));
 
                 TableColumn<ReplayGame, String> opponentColumn = new TableColumn<>(AppText.text("Opponent"));
                 opponentColumn.setCellValueFactory(game -> new ReadOnlyStringWrapper(
@@ -216,68 +201,93 @@ public class ReplayController {
                         return;
                 }
 
+                int request = ++historyRequest;
                 historyTable.getItems().clear();
-                historyTable.setDisable(true);
-                statusLabel.setText(AppText.text("Loading your completed games..."));
+                historyTable.setPlaceholder(new Label(AppText.text("Loading game history…")));
+                statusLabel.setText(AppText.text("Checking for saved games…"));
+                try {
+                        for (JsonNode game : LocalReplayStore.load(LocalReplayStore.directory(currentUser.getId()))) {
+                                historyTable.getItems().add(new ReplayGame(
+                                                game.path("databaseGameId").asLong(-1),
+                                                formatDate(game.path("startedAt").asText()),
+                                                translateGameField(game.path("opponent").asText()),
+                                                AppText.text(game.path("variant").asText()),
+                                                AppText.text(game.path("outcome").asText()),
+                                                game.path("positions"),
+                                                game.path("localFile").asText()));
+                        }
+                } catch (java.io.IOException exception) {
+                        statusLabel.setText(AppText.text("Could not read replays on this device."));
+                }
 
-                // Runs the API request away from the JavaFX screen.
-                CompletableFuture
-                                .supplyAsync(() -> {
-                                        try {
-                                                return gameApi.getCompletedGamesForPlayer(
-                                                                currentUser.getId());
-                                        } catch (Exception exception) {
-                                                throw new RuntimeException(exception);
-                                        }
-                                })
-                                .thenAccept(history -> Platform.runLater(() -> {
-                                        if (history == null || !history.isArray()) {
-                                                historyTable.setDisable(false);
-                                                String response = String.valueOf(history);
-                                                System.err.println(
-                                                                "Invalid game history response: " + response);
-                                                String preview = response.length() > 180
-                                                                ? response.substring(0, 180) + "..."
-                                                                : response;
-                                                statusLabel.setText(
-                                                                AppText.text("Invalid server response (expected an array): {0}",
-                                                                                preview));
-                                                return;
-                                        }
+                var pending = historyTable.getItems().stream()
+                                .filter(game -> game.gameId() <= 0)
+                                .toList();
+                CompletableFuture.supplyAsync(() -> {
+                        try {
+                                return gameApi.getCompletedGamesForPlayer(currentUser.getId());
+                        } catch (Exception exception) {
+                                throw new java.util.concurrent.CompletionException(exception);
+                        }
+                }).whenComplete((history, failure) -> Platform.runLater(() -> {
+                        if (request != historyRequest) {
+                                return;
+                        }
+                        if (failure != null || history == null || !history.isArray()) {
+                                historyTable.setPlaceholder(new Label(AppText.text("Online history is unavailable.")));
+                                statusLabel.setText(AppText.text("Could not load online history. You can refresh to try again."));
+                        } else {
+                                addGamesToTable(historyTable, history);
+                                historyTable.setPlaceholder(new Label(AppText.text("No completed games yet.")));
+                                statusLabel.setText(historyTable.getItems().isEmpty()
+                                                ? AppText.text("Finish or resign a game to add it to your history.")
+                                                : "");
+                        }
+                        if (!pending.isEmpty() && SessionManager.getCurrentUser() == currentUser) {
+                                syncPendingReplays(currentUser, pending, historyTable, statusLabel, request);
+                        }
+                }));
+        }
 
-                                        addGamesToTable(historyTable, history);
-                                        historyTable.setDisable(false);
-
-                                        if (historyTable.getItems().isEmpty()) {
-                                                statusLabel.setText(
-                                                                AppText.text("You do not have any completed games yet."));
-                                        } else {
-                                                statusLabel.setText(
-                                                                AppText.text("Select a game from the table."));
-                                        }
-                                }))
-                                .exceptionally(exception -> {
-                                        Throwable cause = exception;
-                                        while (cause.getCause() != null) {
-                                                cause = cause.getCause();
-                                        }
-                                        String failureMessage = cause.getMessage();
-                                        if (failureMessage == null || failureMessage.isBlank()) {
-                                                failureMessage = cause.getClass().getSimpleName();
-                                        }
-                                        String reportedFailure = failureMessage;
-                                        System.err.println(
-                                                        "Could not load game history: " + reportedFailure);
-
+        private void syncPendingReplays(User user, List<ReplayGame> pending,
+                        TableView<ReplayGame> historyTable, Label statusLabel, int request) {
+                statusLabel.setText(AppText.text("Syncing saved replays…"));
+                CompletableFuture.runAsync(() -> {
+                        Exception lastFailure = null;
+                        for (ReplayGame game : pending) {
+                                if (SessionManager.getCurrentUser() != user) {
+                                        return;
+                                }
+                                try {
+                                        long id = LocalReplayStore.upload(
+                                                        LocalReplayStore.directory(user.getId()), game.localFile(), gameApi);
                                         Platform.runLater(() -> {
-                                                historyTable.setDisable(false);
-                                                statusLabel.setText(AppText.text(
-                                                                "Could not load your game history: {0}",
-                                                                reportedFailure));
+                                                if (request != historyRequest) {
+                                                        return;
+                                                }
+                                                var items = historyTable.getItems();
+                                                items.removeIf(row -> row.gameId() == id);
+                                                int index = items.indexOf(game);
+                                                if (index >= 0) {
+                                                        items.set(index, new ReplayGame(id, game.date(), game.opponent(),
+                                                                        game.variant(), game.outcome(),
+                                                                        game.positions(), game.localFile()));
+                                                }
                                         });
-
-                                        return null;
-                                });
+                                } catch (Exception failure) {
+                                        lastFailure = failure;
+                                }
+                        }
+                        Exception failure = lastFailure;
+                        Platform.runLater(() -> {
+                                if (request != historyRequest) {
+                                        return;
+                                }
+                                statusLabel.setText(failure == null
+                                                ? AppText.text("Replays synced.")
+                                                : AppText.text("Replay sync pending: {0}", failure.getMessage()));
+                        });
+                });
         }
 
         // Converts each game from the API into a table row.
@@ -292,7 +302,7 @@ public class ReplayController {
                 for (JsonNode game : history) {
                         long gameId = game.path("gameId").asLong(-1);
 
-                        if (gameId <= 0) {
+                        if (gameId <= 0 || historyTable.getItems().stream().anyMatch(row -> row.gameId() == gameId)) {
                                 continue;
                         }
 
@@ -317,7 +327,9 @@ public class ReplayController {
                                                         date,
                                                         opponent,
                                                         variant,
-                                                        outcome));
+                                                        outcome,
+                                                        null,
+                                                        null));
                 }
         }
 
@@ -348,7 +360,7 @@ public class ReplayController {
         // Creates the screen used to watch a completed game.
         private BorderPane createReplayViewer() {
                 Label title = new Label(
-                                "Replay - Game #" + selectedGameId);
+                                selectedGame.variant() + " · " + AppText.text("Replay"));
 
                 title.setStyle(
                                 "-fx-font-size: 30px;"
@@ -483,7 +495,10 @@ public class ReplayController {
                 AppTheme.styleSecondaryButton(backButton);
 
                 // Returns the player to the completed-game table.
-                backButton.setOnAction(event -> Main.showReplays());
+                backButton.setOnAction(event -> {
+                        stopReplay(playButton);
+                        Main.showReplays();
+                });
 
                 VBox content = new VBox(
                                 18,
@@ -533,9 +548,10 @@ public class ReplayController {
                 CompletableFuture
                                 .supplyAsync(() -> {
                                         try {
-                                                return gameApi.getReplayPosition(
-                                                                selectedGameId,
-                                                                position);
+                                                if (selectedGame.positions() != null) {
+                                                        return selectedGame.positions().get(position);
+                                                }
+                                                return gameApi.getReplayPosition(selectedGame.gameId(), position);
                                         } catch (Exception exception) {
                                                 throw new RuntimeException(exception);
                                         }
@@ -558,7 +574,7 @@ public class ReplayController {
                                         String currentPlayer = response
                                                         .path("currentPlayer")
                                                         .asInt(1) == 1
-                                                                        ? "Red"
+                                                                        ? ("INTERNATIONAL".equals(variantId) ? "White" : "Red")
                                                                         : "Black";
 
                                         String gameState = response
@@ -581,7 +597,7 @@ public class ReplayController {
                                                 positionText += " - " + currentPlayer
                                                                 + " player's turn";
                                         } else if (!"IN_PROGRESS".equals(gameState)) {
-                                                positionText += " - " + formatGameState(gameState);
+                                                positionText += " - " + formatGameState(gameState, variantId);
                                         }
 
                                         moveLabel.setText(positionText);
@@ -615,7 +631,16 @@ public class ReplayController {
                                                                 "-fx-font-size: 18px;"
                                                                                 + "-fx-text-fill: #B83B2D;");
 
-                                                boardArea.getChildren().add(errorLabel);
+                                                Button retryButton = new Button(AppText.text("Retry"));
+                                                AppTheme.styleSecondaryButton(retryButton);
+                                                retryButton.setOnAction(event -> {
+                                                        retryButton.setDisable(true);
+                                                        loadReplayPosition(position, boardArea, moveLabel,
+                                                                        previousButton, playButton, nextButton);
+                                                });
+                                                VBox errorContent = new VBox(12, errorLabel, retryButton);
+                                                errorContent.setAlignment(Pos.CENTER);
+                                                boardArea.getChildren().add(errorContent);
                                                 moveLabel.setText("Replay unavailable.");
 
                                                 previousButton.setDisable(true);
@@ -696,11 +721,11 @@ public class ReplayController {
         }
 
         // Converts the stored game state into text for the replay screen.
-        private String formatGameState(String gameState) {
+        private String formatGameState(String gameState, String variantId) {
                 return switch (gameState) {
-                        case "RED_WON" -> "Red won";
+                        case "RED_WON" -> "INTERNATIONAL".equals(variantId) ? "White won" : "Red won";
                         case "BLACK_WON" -> "Black won";
-                        case "TIE" -> "Game ended in a tie";
+                        case "TIE", "DRAW" -> "Game ended in a tie";
                         default -> "Game complete";
                 };
         }
@@ -733,7 +758,7 @@ public class ReplayController {
                         for (int column = 0; column < boardSize; column++) {
 
                                 int index = row * boardSize + column;
-                                int pieceType = board.get(index).asInt(0);
+                                Piece piece = new Piece(board.get(index).asInt());
 
                                 StackPane square = new StackPane();
 
@@ -743,23 +768,15 @@ public class ReplayController {
 
                                 boolean darkSquare = (row + column) % 2 == 1;
 
-                                // Senegalese games use green and cream squares.
-                                if ("SENEGALESE".equalsIgnoreCase(variantId)) {
-                                        square.setStyle(
-                                                        darkSquare
-                                                                        ? "-fx-background-color: #00853F;"
-                                                                        : "-fx-background-color: #FFF4C2;");
-                                } else {
-                                        square.setStyle(
-                                                        darkSquare
-                                                                        ? "-fx-background-color: #6B4423;"
-                                                                        : "-fx-background-color: #F2D2A9;");
-                                }
+                                square.setBackground(new Background(
+                                                new BackgroundFill(
+                                                                GameStyleConfig.squareColor(variantId, darkSquare),
+                                                                null, null)));
 
-                                if (pieceType != 0) {
+                                if (!piece.isEmpty()) {
                                         square.getChildren().add(
                                                         createReplayPiece(
-                                                                        pieceType,
+                                                                        piece,
                                                                         variantId,
                                                                         squareSize));
                                 }
@@ -773,13 +790,13 @@ public class ReplayController {
 
         // Creates one regular piece or king for the replay board.
         private StackPane createReplayPiece(
-                        int pieceType,
+                        Piece savedPiece,
                         String variantId,
                         double squareSize) {
 
-                boolean redPiece = pieceType == 1 || pieceType == 3;
+                boolean redPiece = savedPiece.isRed();
 
-                boolean king = pieceType == 3 || pieceType == 4;
+                boolean king = savedPiece.isKing();
 
                 Color pieceColor;
 
@@ -788,6 +805,8 @@ public class ReplayController {
                         pieceColor = redPiece
                                         ? Color.web("#CE1126")
                                         : Color.web("#FCD116");
+                } else if ("INTERNATIONAL".equals(variantId)) {
+                        pieceColor = GameStyleConfig.internationalPieceColor(redPiece);
                 } else {
                         pieceColor = redPiece
                                         ? Color.web("#C62828")
@@ -796,8 +815,8 @@ public class ReplayController {
 
                 Circle piece = new Circle(squareSize * 0.34);
                 piece.setFill(pieceColor);
-                piece.setStroke(Color.web("#D4AF37"));
-                piece.setStrokeWidth(3);
+                piece.setStroke(king ? Color.web("#D4AF37") : pieceColor.darker());
+                piece.setStrokeWidth(king ? 3 : 1.5);
 
                 StackPane pieceView = new StackPane(piece);
 
@@ -824,6 +843,8 @@ public class ReplayController {
                         String date,
                         String opponent,
                         String variant,
-                        String outcome) {
+                        String outcome,
+                        JsonNode positions,
+                        String localFile) {
         }
 }

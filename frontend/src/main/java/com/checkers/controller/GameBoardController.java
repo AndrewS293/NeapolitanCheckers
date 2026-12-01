@@ -2,6 +2,8 @@
 package com.checkers.controller;
 
 import com.checkers.Main;
+import com.checkers.session.SessionManager;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.checkers.api.GameApi;
 import com.checkers.logic.Board;
 import com.checkers.logic.GameLogic;
@@ -17,6 +19,7 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -29,6 +32,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -60,6 +64,7 @@ public class GameBoardController {
             List<Integer> captured) { }
 
     private boolean onlineMode = false;
+    private boolean resignationEndedGame;
     private boolean awaitingServerMove = false;
 
     private String onlineGameId;
@@ -80,6 +85,7 @@ public class GameBoardController {
 
     private GameLogic gameLogic;
     private BorderPane root;
+    private StackPane boardFrame;
     private StackPane sceneRoot;
     private GridPane board;
     private Label gameStatus;
@@ -96,6 +102,7 @@ public class GameBoardController {
         private boolean aiOpponent;
         private boolean localGameSaveStarted;
         private final List<Map<String, Object>> localGameMoves = new ArrayList<>();
+    private final List<ObjectNode> localReplayFrames = new ArrayList<>();
 
     private int selectedIndex = -1;
 
@@ -128,17 +135,21 @@ public class GameBoardController {
         Label title = new Label(
                 AppText.text(gameLogic.getRules().getDisplayName()));
         title.setStyle(
-                "-fx-font-size: 28px;" +
-                        "-fx-font-weight: bold;");
+                "-fx-font-size: 29px; -fx-font-weight: bold; -fx-text-fill: " + AppTheme.INK + ";");
 
         gameStatus = new Label();
-        gameStatus.setStyle("-fx-font-size: 16px;");
+        gameStatus.setStyle("-fx-font-size: 15px; -fx-text-fill: " + AppTheme.MUTED + ";");
         gameTimerLabel = new Label();
         moveTimerLabel = new Label();
         updateTimerLabels();
 
         board = createBoard();
         board.setAlignment(Pos.CENTER);
+        boardFrame = new StackPane(board);
+        boardFrame.setPadding(new Insets(9));
+        boardFrame.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        boardFrame.setStyle("-fx-background-color: #3C3029; -fx-background-radius: 8;"
+                + " -fx-effect: dropshadow(gaussian, #3C302944, 16, 0, 0, 5);");
 
         updateGameStatus();
 
@@ -167,6 +178,12 @@ public class GameBoardController {
         });
 
         HBox buttons = new HBox(15, rulesButton, settingsButton, newGameButton, backButton);
+        if (isInternational()) {
+            Button resignButton = new Button(AppText.text("Resign"));
+            AppTheme.styleSecondaryButton(resignButton);
+            resignButton.setOnAction(event -> resignGame());
+            buttons.getChildren().add(2, resignButton);
+        }
         buttons.setAlignment(Pos.CENTER);
 
         HBox timerSection = new HBox(
@@ -176,23 +193,52 @@ public class GameBoardController {
                 new Label(AppText.text("Move:")),
                 moveTimerLabel);
         timerSection.setAlignment(Pos.CENTER);
+        timerSection.setPadding(new Insets(7, 16, 7, 16));
+        timerSection.setMaxWidth(Region.USE_PREF_SIZE);
+        timerSection.setStyle("-fx-background-color: white; -fx-background-radius: 14;"
+                + " -fx-border-color: " + AppTheme.BORDER + "; -fx-border-radius: 14;");
         VBox topSection = new VBox(10, title, gameStatus, timerSection);
         topSection.setAlignment(Pos.CENTER);
 
         root = new BorderPane();
-        root.setPadding(new Insets(25));
+        root.setPadding(new Insets(20));
         AppTheme.applyBackground(root);
         root.setTop(topSection);
-        root.setCenter(board);
+        root.setCenter(boardFrame);
         root.setBottom(buttons);
 
-        BorderPane.setMargin(board, new Insets(20, 0, 20, 0));
+        BorderPane.setMargin(boardFrame, new Insets(14, 0, 14, 0));
 
         sceneRoot = new StackPane(root);
         if (!onlineMode) {
             startLocalTimer();
         }
         return new Scene(sceneRoot);
+    }
+
+    private void resignGame() {
+        if (gameLogic.isGameOver()) return;
+
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
+                AppText.text("Resign this game?"), ButtonType.OK, ButtonType.CANCEL);
+        if (confirmation.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK
+                || gameLogic.isGameOver()) {
+            return;
+        }
+
+        if (onlineMode) {
+            if (webSocketClient != null) {
+                webSocketClient.send("{\"type\":\"RESIGN\"}");
+            }
+            return;
+        }
+
+        int resigningPlayer = aiOpponent ? GameLogic.RED_PLAYER : gameLogic.getCurrentPlayer();
+        gameLogic.resign(resigningPlayer);
+        resignationEndedGame = true;
+        refreshBoard();
+        updateGameStatus();
+        showGameOverMessage();
     }
 
     private int getBoardSize() {
@@ -233,15 +279,8 @@ public class GameBoardController {
         background.setStrokeType(
                 javafx.scene.shape.StrokeType.INSIDE);
 
-        boolean darkSquare = getCurrentBoard()
-                .getConfig()
-                .isPlayableSquare(row, col);
-
-        background.setFill(
-                darkSquare
-                        ? GameStyleConfig.DARK_SQUARE_COLOR
-                        : GameStyleConfig.LIGHT_SQUARE_COLOR);
-        
+        background.setFill(GameStyleConfig.squareColor(
+                gameLogic.getConfig().getVariantId(), (row + col) % 2 == 1));
 
         square.getChildren().add(background);
 
@@ -281,6 +320,19 @@ public class GameBoardController {
         return square;
     }
 
+    private boolean isInternational() {
+        return "INTERNATIONAL".equals(gameLogic.getConfig().getVariantId());
+    }
+
+    private Color firstPlayerPieceColor() {
+        return isInternational() ? GameStyleConfig.internationalPieceColor(true) : GameStyleConfig.RED_PIECE_COLOR;
+    }
+
+    private Color secondPlayerPieceColor() {
+        return isInternational() ? GameStyleConfig.internationalPieceColor(false)
+                : GameStyleConfig.BLACK_PIECE_COLOR;
+    }
+
     private Circle createPiece(Piece piece) {
         Color color;
 
@@ -289,9 +341,9 @@ public class GameBoardController {
          * Other variants continue using their original piece colors.
          */
         if (piece.isBlack()) {
-            color = GameStyleConfig.BLACK_PIECE_COLOR;
+            color = secondPlayerPieceColor();
         } else if (piece.isRed()) {
-            color = GameStyleConfig.RED_PIECE_COLOR;
+            color = firstPlayerPieceColor();
         } else {
             return null;
         }
@@ -301,7 +353,11 @@ public class GameBoardController {
         circle.setStrokeType(
                 javafx.scene.shape.StrokeType.INSIDE);
 
-        circle.setFill(color);
+        circle.setFill(new javafx.scene.paint.RadialGradient(0, 0, 0.35, 0.28, 0.75,
+                true, javafx.scene.paint.CycleMethod.NO_CYCLE,
+                new javafx.scene.paint.Stop(0, color.brighter()),
+                new javafx.scene.paint.Stop(0.75, color),
+                new javafx.scene.paint.Stop(1, color.darker())));
         circle.setStroke(GameStyleConfig.PIECE_OUTLINE_COLOR);
         circle.setStrokeWidth(2);
 
@@ -323,15 +379,21 @@ public class GameBoardController {
             localTimer.stop();
         }
         gameLogic = new GameLogic(gameLogic.getRules());
+        aiThinking = false;
         selectedIndex = -1;
         legalDestinations = Collections.emptyList();
         gameOverMessageShown = false;
         timeoutEndedGame = false;
+        resignationEndedGame = false;
         onlineCompletionConfirmed = false;
         onlineCompletionSaved = true;
         awaitingServerMove = false;
         localGameSaveStarted = false;
         localGameMoves.clear();
+        localReplayFrames.clear();
+        if (localGameApi != null) {
+            localReplayFrames.add(LocalReplayStore.frame(gameLogic));
+        }
         gameSecondsRemaining = GAME_DURATION_SECONDS;
         moveSecondsRemaining = MOVE_DURATION_SECONDS;
         if (root != null) {
@@ -475,7 +537,7 @@ public class GameBoardController {
 
         board = createBoard();
         board.setAlignment(Pos.CENTER);
-        root.setCenter(board);
+        boardFrame.getChildren().setAll(board);
     }
 
     private MoveFeedback createMoveFeedback(Board before, int start, int end) {
@@ -529,7 +591,7 @@ public class GameBoardController {
         }
 
         Circle movingPiece = new Circle(getSquareSize() * 0.35);
-        movingPiece.setFill(feedback.red() ? GameStyleConfig.RED_PIECE_COLOR : GameStyleConfig.BLACK_PIECE_COLOR);
+        movingPiece.setFill(feedback.red() ? firstPlayerPieceColor() : secondPlayerPieceColor());
         movingPiece.setStroke(feedback.promoted()
                 ? Color.GOLD : GameStyleConfig.PIECE_OUTLINE_COLOR);
         movingPiece.setStrokeWidth(feedback.promoted() ? 4 : 2);
@@ -674,6 +736,10 @@ public class GameBoardController {
                     + "and capture forward; kings move one diagonal square in either direction.";
             case "MALAYSIAN" -> "Malaysian Draughts: kings can travel along a diagonal. "
                     + "Choose a longest available capture sequence; declining a capture can forfeit a piece.";
+            case "INTERNATIONAL" -> "International Checkers: White moves first. Men can capture "
+                    + "backward and kings can fly along diagonals. Choose a longest available "
+                    + "capture sequence. Captured pieces are removed and promotion is checked "
+                    + "after the whole sequence.";
             case "SENEGALESE" -> "Senegalese Checkers: captures may go backward, kings travel "
                     + "along diagonals, and the greatest available capture sequence is required.";
             case "THAI" -> "Thai Draughts: captures are mandatory and a piece must continue "
@@ -798,7 +864,7 @@ public class GameBoardController {
         }
 
         if (gameLogic.getCurrentPlayer() == GameLogic.RED_PLAYER) {
-            gameStatus.setText(AppText.text("Red player's turn"));
+            gameStatus.setText(AppText.text(isInternational() ? "White player's turn" : "Red player's turn"));
         } else {
             gameStatus.setText(AppText.text("Black player's turn"));
         }
@@ -806,7 +872,7 @@ public class GameBoardController {
 
     private String gameResultText() {
         return switch (gameLogic.getGameState()) {
-            case RED_WON -> AppText.text("Red wins!");
+            case RED_WON -> AppText.text(isInternational() ? "White wins!" : "Red wins!");
             case BLACK_WON -> AppText.text("Black wins!");
             case DRAW -> AppText.text("Draw");
             case IN_PROGRESS -> "";
@@ -828,17 +894,22 @@ public class GameBoardController {
             try {
                 var turn = ReinforcementLearningTrainer.selectMove(agent, position);
                 Platform.runLater(() -> {
-                    if (trainedAgent != agent
-                            || gameLogic != source || turn == null || gameLogic.isGameOver()) {
+                    if (trainedAgent != agent || gameLogic != source) {
+                        return;
+                    }
+                    if (turn == null || gameLogic.isGameOver()) {
                         aiThinking = false;
+                        updateGameStatus();
                         return;
                     }
                     applyAiTurnStep(turn.steps(), 0, agent, source);
                 });
             } catch (RuntimeException exception) {
                 Platform.runLater(() -> {
-                    aiThinking = false;
-                    gameStatus.setText(AppText.text("AI failed: {0}", exception.getMessage()));
+                    if (gameLogic == source && trainedAgent == agent) {
+                        aiThinking = false;
+                        gameStatus.setText(AppText.text("AI failed: {0}", exception.getMessage()));
+                    }
                 });
             }
         }, "checkers-ai-move");
@@ -852,7 +923,6 @@ public class GameBoardController {
             ReinforcementLearningTrainer.TrainedAgent agent,
             GameLogic source) {
         if (trainedAgent != agent || gameLogic != source) {
-            aiThinking = false;
             return;
         }
         if (gameLogic.isGameOver()) {
@@ -912,7 +982,7 @@ public class GameBoardController {
                 ? "Draw"
                 : onlineMode || aiOpponent
                         ? (localPlayerWon ? "Victory!" : "Defeat")
-                        : (redWon ? "Red wins!" : "Black wins!");
+                        : gameResultText();
 
         boolean saving = !onlineMode && localGameApi != null;
         showCompletionOverlay(
@@ -984,7 +1054,10 @@ public class GameBoardController {
             Button menuButton = new Button(AppText.text("Main Menu"));
             AppTheme.styleSecondaryButton(menuButton);
             menuButton.setOnAction(event -> Main.showMainMenu());
-            completionActions.getChildren().add(menuButton);
+            Button historyButton = new Button(AppText.text("Game History"));
+            AppTheme.styleSecondaryButton(historyButton);
+            historyButton.setOnAction(event -> Main.showReplays());
+            completionActions.getChildren().addAll(historyButton, menuButton);
 
             VBox card = new VBox(
                     16, completionTitle, completionDetails,
@@ -1108,6 +1181,7 @@ public class GameBoardController {
             throw new IllegalArgumentException("Local game persistence settings are required.");
         }
         localGameApi = gameApi;
+        localReplayFrames.add(LocalReplayStore.frame(gameLogic));
         aiOpponent = options.opponent() == LocalGameOptions.Opponent.AI;
     }
 
@@ -1139,6 +1213,7 @@ public class GameBoardController {
         move.put("gameState", gameLogic.getGameState().name());
         move.put("opponent", aiOpponent ? "AI" : "HUMAN");
         localGameMoves.add(move);
+        localReplayFrames.add(LocalReplayStore.frame(gameLogic));
     }
 
     private void saveCompletedLocalGame() {
@@ -1163,16 +1238,20 @@ public class GameBoardController {
             completedMoves.getLast().put("gameState", gameLogic.getGameState().name());
         }
         String opponent = aiOpponent ? "AI" : "HUMAN";
+        String variantId = gameLogic.getConfig().getVariantId();
+        String variant = gameLogic.getRules().getDisplayName();
+        String result = gameLogic.getGameState().name();
+        String reason = resignationEndedGame ? "RESIGNATION" : timeoutEndedGame ? "TIMEOUT" : "RULES";
+        String outcome = winnerPlayer == null ? "TIE" : winnerPlayer == 1 ? "WIN" : "LOSS";
+        var user = SessionManager.getCurrentUser();
+        Long userId = user == null ? null : user.getId();
+        List<ObjectNode> frames = new ArrayList<>(localReplayFrames);
+        frames.set(frames.size() - 1, LocalReplayStore.frame(gameLogic));
 
         CompletableFuture.runAsync(() -> {
             try {
                 JsonNode saved = localGameApi.saveCompletedLocalGame(
-                        gameLogic.getConfig().getVariantId(),
-                        opponent,
-                        gameLogic.getGameState().name(),
-                        winnerPlayer,
-                        completedMoves,
-                        timeoutEndedGame);
+                        variantId, opponent, result, winnerPlayer, completedMoves, reason);
                 long databaseGameId = saved.path("databaseGameId").asLong(-1);
                 if (databaseGameId <= 0) {
                     throw new IllegalStateException(
@@ -1189,11 +1268,19 @@ public class GameBoardController {
             } catch (Exception exception) {
                 System.err.println("Could not save completed local game: "
                         + exception.getMessage());
-                Platform.runLater(() -> {
-                    gameStatus.setText(AppText.text(
-                            "Game over. Saving to the database failed."));
-                    failCompletionSave(exception.getMessage());
-                });
+                if (userId != null) {
+                    try {
+                        LocalReplayStore.save(LocalReplayStore.directory(userId), variant, opponent, outcome, frames, reason);
+                        Platform.runLater(() -> {
+                            completionStatus.setText(AppText.text("Replay saved on this device."));
+                            revealCompletionActions();
+                        });
+                        return;
+                    } catch (java.io.IOException localFailure) {
+                        System.err.println("Could not save local replay: " + localFailure.getMessage());
+                    }
+                }
+                Platform.runLater(() -> failCompletionSave(exception.getMessage()));
             }
         });
     }
@@ -1298,20 +1385,26 @@ public class GameBoardController {
                     });
                 }
 
-                case "GAME_FINISHED" -> {
+                case "GAME_FINISHED", "GAME_RESIGNED" -> {
                     long databaseGameId = message.path("databaseGameId").asLong(-1);
                     int winnerPlayer = message.path("player").asInt(0);
                     boolean databaseSaved = message.path(
                             "databaseSaved").asBoolean(true);
                     String finishMessage = message.path("message").asText();
+                    boolean resigned = "GAME_RESIGNED".equals(type);
                     Platform.runLater(() -> {
                         onlineCompletionSaved = databaseSaved;
                         onlineCompletionConfirmed = true;
                         if (!gameLogic.isGameOver() && winnerPlayer > 0) {
                             int winner = winnerPlayer == 1
                                     ? GameLogic.RED_PLAYER : GameLogic.BLACK_PLAYER;
-                            gameLogic.finishByTimeout(winner);
-                            timeoutEndedGame = true;
+                            if (resigned) {
+                                gameLogic.resign(winner == GameLogic.RED_PLAYER
+                                        ? GameLogic.BLACK_PLAYER : GameLogic.RED_PLAYER);
+                            } else {
+                                gameLogic.finishByTimeout(winner);
+                                timeoutEndedGame = true;
+                            }
                             refreshBoard();
                         }
                         gameStatus.setText(databaseGameId > 0

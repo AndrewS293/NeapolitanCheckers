@@ -6,6 +6,7 @@ import com.checkers.logic.Move.MoveStep;
 import com.checkers.logic.Move.TurnMove;
 import com.checkers.rules.GameRules;
 import com.checkers.variants.american.AmericanRules;
+import com.checkers.variants.international.InternationalRules;
 import com.checkers.variants.malaysian.MalaysianRules;
 import com.checkers.variants.senegalese.SenegaleseRules;
 import com.checkers.variants.thai.ThaiRules;
@@ -38,6 +39,8 @@ public class GameLogic {
     private final GameRules rules;
 
     private final Map<String, Integer> positionCounts = new HashMap<>();
+
+    private final Map<Integer, Integer> endgameTurnsRemaining = new HashMap<>();
 
     private int currentPlayer = RED_PLAYER;
     private int forcedJumpIndex = -1;
@@ -95,6 +98,14 @@ public class GameLogic {
         };
     }
 
+    private static GameRules requireMatchingConfig(GameConfig config, GameRules rules) {
+        if (!sameConfig(config, rules.getConfig())) {
+            throw new IllegalArgumentException(
+                    "Configuration does not match " + rules.getVariantId() + " rules.");
+        }
+        return rules;
+    }
+
     private static boolean sameConfig(GameConfig a, GameConfig b) {
         return a.getVariantId().equals(b.getVariantId())
                 && a.getBoardSize() == b.getBoardSize()
@@ -110,6 +121,7 @@ public class GameLogic {
         this.rules = source.rules;
         this.board = source.board.copy();
         this.positionCounts.putAll(source.positionCounts);
+        this.endgameTurnsRemaining.putAll(source.endgameTurnsRemaining);
         this.currentPlayer = source.currentPlayer;
         this.forcedJumpIndex = source.forcedJumpIndex;
         this.turnsWithoutProgress = source.turnsWithoutProgress;
@@ -156,6 +168,10 @@ public class GameLogic {
         if (winner != RED_PLAYER && winner != BLACK_PLAYER) {
             throw new IllegalArgumentException("Winner must be a valid player.");
         }
+        finishWithWinner(winner);
+    }
+
+    private void finishWithWinner(int winner) {
         if (isGameOver()) {
             return;
         }
@@ -213,6 +229,11 @@ public class GameLogic {
      * how to apply it. The turn is completed only after its full path ends.
      */
     public boolean move(int start, int end) {
+        return applyMoveStep(start, end) != null;
+    }
+
+    /** Applies a move and returns its rule-defined step, or null if rejected. */
+    public MoveStep applyMoveStep(int start, int end) {
         if (isGameOver()
                 || !board.isValidIndex(start)
                 || !board.isValidIndex(end)
@@ -220,11 +241,11 @@ public class GameLogic {
                 || !board.isPlayableIndex(end)
                 || !board.isEmpty(end)
                 || !isCurrentPlayerPiece(start)) {
-            return false;
+            return null;
         }
 
         if (forcedJumpIndex != -1 && start != forcedJumpIndex) {
-            return false;
+            return null;
         }
 
         List<TurnMove> availableTurns = getTurnsForCurrentDecision();
@@ -232,7 +253,7 @@ public class GameLogic {
                 availableTurns, start, end);
 
         if (matchingTurns.isEmpty()) {
-            return false;
+            return null;
         }
 
         MoveStep step = matchingTurns.getFirst()
@@ -263,6 +284,8 @@ public class GameLogic {
             }
         }
 
+        int endgameLimitBeforeTurn = forcedJumpIndex == -1
+                ? rules.getEndgameDrawTurnLimit(board) : 0;
         Piece movingPiece = board.getPiece(step.startIndex());
         boolean wasKing = movingPiece.isKing();
 
@@ -272,7 +295,7 @@ public class GameLogic {
         try {
             rules.applyStep(board, step, currentPlayer, finalStep);
         } catch (IllegalArgumentException exception) {
-            return false;
+            return null;
         }
 
         Piece pieceAfterMove = board.getPiece(step.endIndex());
@@ -281,7 +304,11 @@ public class GameLogic {
                 && !wasKing
                 && pieceAfterMove.isKing();
 
-        if (step.isCapture() || promoted) {
+        if (forcedJumpIndex == -1 && endgameLimitBeforeTurn > 0) {
+            endgameTurnsRemaining.putIfAbsent(endgameLimitBeforeTurn, endgameLimitBeforeTurn);
+        }
+
+        if (step.isCapture() || promoted || (!wasKing && rules.resetsDrawOnManMove())) {
             turnHadProgress = true;
         }
 
@@ -289,7 +316,7 @@ public class GameLogic {
             pendingTurns = List.copyOf(matchingTurns);
             pendingStepIndex++;
             forcedJumpIndex = end;
-            return true;
+            return step;
         }
 
         // The full selected turn has finished.
@@ -319,7 +346,7 @@ public class GameLogic {
         }
 
         finishCompletedTurn();
-        return true;
+        return step;
     }
 
     /** Checks whether a proposed UI step is legal under the active variant. */
@@ -476,7 +503,8 @@ public class GameLogic {
         }
 
         int drawLimit = rules.getDrawTurnLimit();
-        if (drawLimit > 0 && turnsWithoutProgress >= drawLimit) {
+        if (endgameDrawReached()
+                || (drawLimit > 0 && turnsWithoutProgress >= drawLimit)) {
             gameState = GameState.DRAW;
             return;
         }
@@ -487,6 +515,26 @@ public class GameLogic {
         if (repetitions >= 3) {
             gameState = GameState.DRAW;
         }
+    }
+
+    private boolean endgameDrawReached() {
+        endgameTurnsRemaining.replaceAll((limit, remaining) -> remaining - 1);
+        if (endgameTurnsRemaining.containsValue(0)) return true;
+
+        int limit = rules.getEndgameDrawTurnLimit(board);
+        if (limit > 0) {
+            // A shorter limit may start while an earlier deadline is still active.
+            endgameTurnsRemaining.putIfAbsent(limit, limit);
+        }
+        return false;
+    }
+
+    /** The resigning side may be either player, including during a capture. */
+    public void resign(int player) {
+        if (player != RED_PLAYER && player != BLACK_PLAYER) {
+            throw new IllegalArgumentException("Resigning player must be a valid player.");
+        }
+        finishWithWinner(otherPlayer(player));
     }
 
     private void recordCurrentPosition() {

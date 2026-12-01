@@ -1,10 +1,30 @@
 package com.checkers.logic;
 
+import com.checkers.variants.turkish.TurkishRules;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GameLogicTest {
 
+
+    @Test
+    void reportsTheActualCapturedSquareForALongTurkishKingMove() {
+        GameLogic game = new GameLogic(new TurkishRules());
+        Board board = game.getBoard();
+        board.clear();
+        int start = board.indexAt(4, 0);
+        int victim = board.indexAt(4, 1);
+        int landing = board.indexAt(4, 6);
+        board.setPiece(start, new Piece(Piece.red_king));
+        board.setPiece(victim, new Piece(Piece.black));
+
+        var step = game.applyMoveStep(start, landing);
+
+        assertNotNull(step);
+        assertTrue(step.isCapture());
+        assertEquals(victim, step.capturedIndex());
+        assertTrue(board.isEmpty(victim));
+    }
 
     //A.C. 15.1 Multi-Jump 15.2 Multi-Jump Ends 15.3 Multi-Jump Pieces Removed
     @Test
