@@ -237,16 +237,11 @@ public class GameBoardController {
                 .getConfig()
                 .isPlayableSquare(row, col);
 
-        // Uses Senegalese colors only when the Senegalese variant is active.
         background.setFill(
                 darkSquare
-                        ? getDarkSquareColor()
-                        : getLightSquareColor());
-        if ("TURKISH".equals(gameLogic.getRules().getVariantId())) {
-            background.setFill((row + col) % 2 == 0
-                            ? Color.web("#F5DEB3")
-                            : Color.web("#D2691E"));
-        }
+                        ? GameStyleConfig.DARK_SQUARE_COLOR
+                        : GameStyleConfig.LIGHT_SQUARE_COLOR);
+        
 
         square.getChildren().add(background);
 
