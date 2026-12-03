@@ -79,6 +79,7 @@ public class GameBoardController {
     private static final int MOVE_DURATION_SECONDS = 60;
     private int gameSecondsRemaining = GAME_DURATION_SECONDS;
     private int moveSecondsRemaining = MOVE_DURATION_SECONDS;
+    private int secondsSinceBackendWarmUp;
     private Timeline localTimer;
 
     private GameLogic gameLogic;
@@ -1076,6 +1077,8 @@ public class GameBoardController {
 
     private void startLocalTimer() {
         stopLocalTimer();
+        secondsSinceBackendWarmUp = 0;
+        warmUpBackend();
         updateTimerLabels();
         localTimer = new Timeline(new KeyFrame(
                 Duration.seconds(1), event -> tickLocalTimers()));
@@ -1089,10 +1092,31 @@ public class GameBoardController {
         }
     }
 
+    private void warmUpBackend() {
+        GameApi api = localGameApi;
+        if (onlineMode || api == null) {
+            return;
+        }
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                api.warmUp();
+            } catch (Exception exception) {
+                System.err.println("Backend warm-up failed: "
+                        + exception.getMessage());
+            }
+        });
+    }
+
     private void tickLocalTimers() {
         if (gameLogic.isGameOver() || gameOverMessageShown) {
             stopLocalTimer();
             return;
+        }
+
+        if (++secondsSinceBackendWarmUp >= 10 * 60) {
+            secondsSinceBackendWarmUp = 0;
+            warmUpBackend();
         }
 
         gameSecondsRemaining = Math.max(0, gameSecondsRemaining - 1);

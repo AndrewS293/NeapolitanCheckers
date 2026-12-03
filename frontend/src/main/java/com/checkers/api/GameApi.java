@@ -54,6 +54,10 @@ public class GameApi {
         return send(request);
     }
 
+    public void warmUp() throws Exception {
+        getOpenGames();
+    }
+
     public JsonNode joinPublicGame(String gameId)
             throws Exception {
 
