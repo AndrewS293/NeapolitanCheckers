@@ -98,6 +98,21 @@ class AuthControllerTest {
     }
 
     @Test
+    void login_InvalidCredentials_ReturnsUnauthorized() {
+        LoginRequest request = new LoginRequest();
+        request.setUsername("john_doe");
+        request.setPassword("Password 1");
+        when(userService.login("john_doe", "Password 1"))
+                .thenThrow(new IllegalArgumentException(
+                        "Invalid username or password"));
+
+        ResponseEntity<?> response = authController.login(request, session);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        verify(session, never()).setAttribute(anyString(), any());
+    }
+
+    @Test
     void logout_ValidSession_InvalidatesSession() {
         ResponseEntity<Void> response = authController.logout(session);
 

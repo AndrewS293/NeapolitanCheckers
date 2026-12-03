@@ -58,6 +58,37 @@ class UserServiceTest {
         verify(passwordEncoder, times(1)).matches(plainPassword, mockHash);
     }
 
+    @Test
+    void login_TrimsWhitespaceAroundUsername() {
+        User user = new User();
+        user.setUsername("john_doe");
+        user.setPasswordHash("hashed_password_abc");
+        when(userRepository.findByUsername("john_doe"))
+                .thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hashed_password_abc"))
+                .thenReturn(true);
+
+        assertSame(user, userService.login("john_doe  ", "password123"));
+
+        verify(userRepository).findByUsername("john_doe");
+    }
+
+    @Test
+    void login_RejectsWhitespaceInsideUsername() {
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.login("john doe", "password123"));
+
+        verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
+    @Test
+    void login_RejectsWhitespaceInPassword() {
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.login("john_doe", "password 123"));
+
+        verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
     
     // A.C. 3.2 Invalid Credentials
     @Test
@@ -125,6 +156,21 @@ class UserServiceTest {
         verify(userRepository).existsByUsername(username);
         verify(passwordEncoder).encode(plainPassword);
         verify(userRepository).save(any(User.class));
+    }
+
+    @Test
+    void register_TrimsUsernameBeforeSaving() {
+        RegisterRequest request = createRegisterRequest(
+                "  new_user  ", "new_user@example.com", "Password123");
+        when(userRepository.existsByUsername("new_user")).thenReturn(false);
+        when(passwordEncoder.encode("Password123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation ->
+                invocation.<User>getArgument(0));
+
+        User result = userService.register(request);
+
+        assertEquals("new_user", result.getUsername());
+        verify(userRepository).existsByUsername("new_user");
     }
 
     //A.C. 2.2 Invalid Field Registration
@@ -233,6 +279,19 @@ class UserServiceTest {
         verify(userRepository).existsByUsername("new_user");
         verify(passwordEncoder, never()).encode(anyString());
         verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void register_PasswordWithTabIsRejected() {
+        RegisterRequest request = createRegisterRequest(
+                "new_user", "new_user@example.com", "Password\t123");
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> userService.register(request));
+
+        assertEquals("Password cannot contain spaces", exception.getMessage());
+        verify(passwordEncoder, never()).encode(anyString());
     }
 
     @Test

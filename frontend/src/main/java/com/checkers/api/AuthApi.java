@@ -44,6 +44,13 @@ public class AuthApi {
             String password)
             throws Exception {
 
+        username = username == null ? "" : username.trim();
+        if (username.isEmpty() || containsWhitespace(username)
+                || containsWhitespace(password)) {
+            throw new IllegalArgumentException(
+                    "Username and password are required and cannot contain spaces.");
+        }
+
         Map<String, String> data = new HashMap<>();
 
         data.put("username", username);
@@ -197,4 +204,10 @@ public class AuthApi {
     public HttpClient getClient() {
         return client;
         }
+
+    private static boolean containsWhitespace(String value) {
+        return value != null && value.codePoints().anyMatch(codePoint ->
+                Character.isWhitespace(codePoint)
+                        || Character.isSpaceChar(codePoint));
+    }
 }

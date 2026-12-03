@@ -24,65 +24,75 @@ public class UserService {
     // throws IllegalArgumentException if any validation fails
     // returns the saved user entity if registration is successful
     public User register(RegisterRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Registration details are required");
+        }
+
+        String username = request.getUsername() == null
+                ? "" : request.getUsername().trim();
+        String password = request.getPassword();
+        String email = request.getEmail() == null
+                ? "" : request.getEmail().trim();
+
         // validate the username
-        if (request.getUsername().isBlank()) {
+        if (username.isBlank()) {
         throw new IllegalArgumentException("Username is required");
         }
 
-        if (request.getUsername().length() < 3) {
+        if (username.length() < 3) {
             throw new IllegalArgumentException("Username must be at least 3 characters");
         }
 
-        if (!request.getUsername().matches("^[a-zA-Z0-9_]+$")) {
+        if (!username.matches("^[a-zA-Z0-9_]+$")) {
             throw new IllegalArgumentException("Username can only contain letters, numbers, and underscores");
         }
 
-        if (request.getUsername().length() > 25) {
+        if (username.length() > 25) {
             throw new IllegalArgumentException("Username cannot exceed 25 characters");
         }
 
 
-        if (userRepository.existsByUsername(request.getUsername())) {
+        if (userRepository.existsByUsername(username)) {
             throw new IllegalArgumentException("Username already exists");
         }
 
-        if (request.getEmail().isBlank()) {
+        if (email.isBlank()) {
 
         throw new IllegalArgumentException("Email is required");
 
         }
 
-        if (!request.getEmail().contains("@")) {
+        if (!email.contains("@")) {
         
         throw new IllegalArgumentException("Invalid email address");
         }   
 
-        if (request.getPassword().isBlank()) {
+        if (password == null || password.isBlank()) {
         throw new IllegalArgumentException("Password is required");
        
 
         }
 
-        if (request.getPassword().length() > 50) {
+        if (password.length() > 50) {
             throw new IllegalArgumentException("Password cannot exceed 50 characters");
         }
 
-        if (request.getPassword().contains(" ")) {
+        if (containsWhitespace(password)) {
             throw new IllegalArgumentException("Password cannot contain spaces");
         }
 
-        if (request.getPassword().matches(".*[<>\"'%;)(&+].*")) {
+        if (password.matches(".*[<>\"'%;)(&+].*")) {
             throw new IllegalArgumentException("Password cannot contain special characters like <, >, \", ', %, ;, ), (, &, +");
         }
         
-        if (request.getPassword().matches(".*[A-Z].*") &&
-            request.getPassword().matches(".*[a-z].*") &&
-            request.getPassword().matches(".*\\d.*")) {
+        if (password.matches(".*[A-Z].*") &&
+            password.matches(".*[a-z].*") &&
+            password.matches(".*\\d.*")) {
         } else {
             throw new IllegalArgumentException("Password must contain at least one uppercase letter, one lowercase letter, and one number");
         }
 
-        if (request.getPassword().length() < 8) {
+        if (password.length() < 8) {
 
         throw new IllegalArgumentException("Password must be at least 8 characters");
 
@@ -91,11 +101,11 @@ public class UserService {
         //if no errors creates a new user and saves it to the database
         User user = new User();
 
-        user.setUsername(request.getUsername());
-        user.setEmail(request.getEmail());
+        user.setUsername(username);
+        user.setEmail(email);
 
         user.setPasswordHash(
-                passwordEncoder.encode(request.getPassword())
+                passwordEncoder.encode(password)
         );
 
         return userRepository.save(user);
@@ -107,8 +117,15 @@ public class UserService {
 
 
     public User login(String username, String password) {
+        String normalizedUsername = username == null ? "" : username.trim();
+        if (normalizedUsername.isEmpty()
+                || containsWhitespace(normalizedUsername)
+                || password == null || containsWhitespace(password)) {
+            throw new IllegalArgumentException("Invalid username or password");
+        }
+
         //checks if the username exists and if the password matches the hashed password in the database
-        User user = userRepository.findByUsername(username)
+        User user = userRepository.findByUsername(normalizedUsername)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Invalid username or password"));
 
@@ -117,6 +134,12 @@ public class UserService {
         }
 
         return user;
+    }
+
+    private static boolean containsWhitespace(String value) {
+        return value.codePoints().anyMatch(codePoint ->
+                Character.isWhitespace(codePoint)
+                        || Character.isSpaceChar(codePoint));
     }
 
     // find a user by their ID

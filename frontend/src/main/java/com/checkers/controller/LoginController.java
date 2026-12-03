@@ -3,25 +3,31 @@ package com.checkers.controller;
 import com.checkers.Main;
 import com.checkers.api.AuthApi;
 import com.checkers.localization.AppText;
-import com.checkers.model.User;
 import com.checkers.session.SessionManager;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.application.Platform;
+import javafx.animation.PauseTransition;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Circle;
+import javafx.util.Duration;
+
+import java.util.concurrent.CompletableFuture;
 
 public class LoginController {
 
     private final AuthApi authApi;
+    private boolean authenticating;
 
     public LoginController(AuthApi authApi) {
         this.authApi = authApi;
@@ -67,26 +73,78 @@ public class LoginController {
                 new Button(AppText.text("Create Account"));
         AppTheme.styleSecondaryButton(registerButton);
 
+        VBox form = new VBox(15,
+                new Label(AppText.text("Language")),
+                AppText.languagePicker(Main::showLogin),
+                usernameField,
+                passwordField,
+                loginButton,
+                registerButton,
+                message);
+        form.setAlignment(Pos.CENTER);
+        form.setMaxWidth(360);
+
+        ProgressBar loadingBar = new ProgressBar();
+        loadingBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        loadingBar.setPrefWidth(280);
+        Label loadingMessage = new Label(AppText.text("Connecting to server..."));
+        VBox loadingPane = new VBox(14, loadingMessage, loadingBar);
+        loadingPane.setAlignment(Pos.CENTER);
+        loadingPane.setVisible(false);
+        loadingPane.setManaged(false);
+
         loginButton.setOnAction(event -> {
-
-            try {
-
-                User user =
-                        authApi.login(
-                                usernameField.getText(),
-                                passwordField.getText()
-                        );
-
-                SessionManager.login(user);
-
-                Main.showMainMenu();
-
-            } catch (Exception e) {
-
-                message.setText(
-                        AppText.text("Invalid username or password.")
-                );
+            if (authenticating) {
+                return;
             }
+            String username = usernameField.getText().trim();
+            String password = passwordField.getText();
+            if (username.isEmpty() || password.isEmpty()) {
+                message.setText(AppText.text("Username and password are required."));
+                return;
+            }
+            if (containsWhitespace(username)) {
+                message.setText(AppText.text(
+                        "Username cannot contain spaces."));
+                return;
+            }
+            if (containsWhitespace(password)) {
+                message.setText(AppText.text("Password cannot contain spaces."));
+                return;
+            }
+
+            authenticating = true;
+            form.setVisible(false);
+            form.setManaged(false);
+            loadingPane.setVisible(true);
+            loadingPane.setManaged(true);
+
+            CompletableFuture.supplyAsync(() -> {
+                try {
+                    return authApi.login(username, password);
+                } catch (Exception exception) {
+                    throw new java.util.concurrent.CompletionException(exception);
+                }
+            }).whenComplete((user, error) -> Platform.runLater(() -> {
+                if (error != null) {
+                    authenticating = false;
+                    loadingPane.setVisible(false);
+                    loadingPane.setManaged(false);
+                    form.setVisible(true);
+                    form.setManaged(true);
+                    message.setText(AppText.text(
+                            "Invalid username or password."));
+                    return;
+                }
+
+                PauseTransition interactionDelay =
+                        new PauseTransition(Duration.millis(500));
+                interactionDelay.setOnFinished(ignored -> {
+                    SessionManager.login(user);
+                    Main.showMainMenu();
+                });
+                interactionDelay.play();
+            }));
         });
 
         registerButton.setOnAction(event ->
@@ -109,17 +167,19 @@ public class LoginController {
                 logo,
                 title,
                 subtitle,
-                new Label(AppText.text("Language")),
-                AppText.languagePicker(Main::showLogin),
-                usernameField,
-                passwordField,
-                loginButton,
-                registerButton,
-                message
+                form,
+                loadingPane
         );
 
         return new Scene(root);
     }
+
+    private static boolean containsWhitespace(String value) {
+        return value.codePoints().anyMatch(codePoint ->
+                Character.isWhitespace(codePoint)
+                        || Character.isSpaceChar(codePoint));
+    }
+
          // Creates the checkers board logo
     private Pane createCheckersLogo() {
 

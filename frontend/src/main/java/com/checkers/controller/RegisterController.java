@@ -452,7 +452,9 @@ public class RegisterController {
             return false;
         }
 
-        if (password.contains(" ")) {
+        if (password.codePoints().anyMatch(codePoint ->
+                Character.isWhitespace(codePoint)
+                        || Character.isSpaceChar(codePoint))) {
 
             message.setText(
                     AppText.text("Password cannot contain spaces.")

@@ -57,21 +57,24 @@ public class AuthController {
     //Our Login endpoint
     @PostMapping("/login")
     // submits login request and displays success or error feedback
-    public ResponseEntity<UserResponse> login(
+    public ResponseEntity<?> login(
             @RequestBody LoginRequest request,
             HttpSession session) {
 
-        //sends the username and password to the service to check if valid
-        User user = userService.login(
-                request.getUsername(),
-                request.getPassword()
-        );
+        try {
+            User user = userService.login(
+                    request.getUsername(),
+                    request.getPassword()
+            );
 
-        //if valid, sets the session attributes
-        session.setAttribute("userId", user.getId());
-        session.setAttribute("username", user.getUsername());
+            session.setAttribute("userId", user.getId());
+            session.setAttribute("username", user.getUsername());
 
-        return ResponseEntity.ok(new UserResponse(user));
+            return ResponseEntity.ok(new UserResponse(user));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(401)
+                    .body(Map.of("error", "Invalid username or password."));
+        }
     }
 
 
