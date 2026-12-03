@@ -348,6 +348,9 @@ public class GameBoardController {
         }
         gameLogic = new GameLogic(gameLogic.getRules());
         aiThinking = false;
+        localGameSaveStarted = false;
+        localGameMoves.clear();
+        localReplayFrames.clear();
         selectedIndex = -1;
         legalDestinations = Collections.emptyList();
         gameOverMessageShown = false;
