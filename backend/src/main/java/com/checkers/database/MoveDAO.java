@@ -94,6 +94,65 @@ public final class MoveDAO {
         }
     }
 
+    public static boolean saveMoves(
+            long gameId,
+            long playerId,
+            List<Map<String, Object>> moves) {
+
+        if (gameId <= 0 || playerId <= 0 || moves == null) {
+            return false;
+        }
+        if (moves.isEmpty()) {
+            return true;
+        }
+
+        try {
+            List<Map<String, Object>> entries = new ArrayList<>(moves.size());
+            for (int i = 0; i < moves.size(); i++) {
+                Map<String, Object> moveData = moves.get(i);
+                if (moveData == null || moveData.isEmpty()) {
+                    return false;
+                }
+
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("game_id", gameId);
+                entry.put("player_id", playerId);
+                entry.put("move_number", i + 1);
+                entry.put("move_data", moveData);
+                entries.add(entry);
+            }
+
+            HttpRequest req = SupabaseConfig.request("game_moves")
+                    .header("Content-Type", "application/json")
+                    .header("Prefer", "return=minimal")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            JSON.writeValueAsString(entries)))
+                    .build();
+
+            HttpResponse<String> res = CLIENT.send(
+                    req,
+                    HttpResponse.BodyHandlers.ofString());
+
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                System.err.println("Bulk move save failed game=" + gameId
+                        + " player=" + playerId
+                        + " HTTP=" + res.statusCode()
+                        + " body=" + res.body());
+                return false;
+            }
+            return true;
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+
+        } catch (Exception e) {
+            System.err.println("Bulk move save exception game=" + gameId
+                    + ": " + e.getMessage());
+            return false;
+        }
+    }
+
     public static int getLastMoveNumber(long gameId) {
         if (gameId <= 0) {
             throw new IllegalArgumentException("Invalid game ID.");

@@ -268,13 +268,10 @@ public class GameController {
                     "databaseGameId", databaseGameId));
         }
 
-        for (int i = 0; i < savedMoves.size(); i++) {
-            if (!MoveDAO.saveMove(databaseGameId, userId,
-                    i + 1, savedMoves.get(i))) {
-                return ResponseEntity.status(503).body(Map.of(
-                        "error", "Could not save the complete move history.",
-                        "databaseGameId", databaseGameId));
-            }
+        if (!MoveDAO.saveMoves(databaseGameId, userId, savedMoves)) {
+            return ResponseEntity.status(503).body(Map.of(
+                    "error", "Could not save the complete move history.",
+                    "databaseGameId", databaseGameId));
         }
 
         Long winnerUserId = winnerPlayer != null && winnerPlayer == 1

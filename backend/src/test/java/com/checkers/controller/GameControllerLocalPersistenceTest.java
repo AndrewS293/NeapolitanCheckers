@@ -55,8 +55,8 @@ class GameControllerLocalPersistenceTest {
                     anyString(), eq(variantId))).thenReturn(91L);
             gameDatabase.when(() -> GameDAO.registerPlayer(91L, 17L, 1))
                     .thenReturn(true);
-            moveDatabase.when(() -> MoveDAO.saveMove(
-                    eq(91L), eq(17L), eq(1), anyMap())).thenReturn(true);
+            moveDatabase.when(() -> MoveDAO.saveMoves(
+                    eq(91L), eq(17L), anyList())).thenReturn(true);
             gameDatabase.when(() -> GameDAO.completeGame(91L, 17L))
                     .thenReturn(true);
 
@@ -67,8 +67,8 @@ class GameControllerLocalPersistenceTest {
             assertEquals(91L, body.get("databaseGameId"));
             assertEquals("COMPLETED", body.get("status"));
             gameDatabase.verify(() -> GameDAO.completeGame(91L, 17L));
-            moveDatabase.verify(() -> MoveDAO.saveMove(
-                    eq(91L), eq(17L), eq(1), anyMap()));
+            moveDatabase.verify(() -> MoveDAO.saveMoves(
+                    eq(91L), eq(17L), anyList()));
         }
     }
 
@@ -113,8 +113,8 @@ class GameControllerLocalPersistenceTest {
                     anyString(), eq("INTERNATIONAL"))).thenReturn(91L);
             gameDatabase.when(() -> GameDAO.registerPlayer(91L, 17L, 1))
                     .thenReturn(true);
-            moveDatabase.when(() -> MoveDAO.saveMove(
-                    eq(91L), eq(17L), eq(1), anyMap())).thenReturn(true);
+            moveDatabase.when(() -> MoveDAO.saveMoves(
+                    eq(91L), eq(17L), anyList())).thenReturn(true);
             gameDatabase.when(() -> GameDAO.completeGame(91L, 17L))
                     .thenReturn(true);
 
