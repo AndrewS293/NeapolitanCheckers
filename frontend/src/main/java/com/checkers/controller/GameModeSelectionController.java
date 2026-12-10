@@ -88,8 +88,6 @@ public final class GameModeSelectionController {
 
         stage.setTitle(AppText.text("Neapolitan Checkers - Game Setup"));
         stage.setScene(new Scene(root, 520, 430));
-        stage.setMinWidth(480);
-        stage.setMinHeight(400);
         stage.show();
     }
 

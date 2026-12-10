@@ -17,6 +17,7 @@ import com.checkers.variants.VariantRegistry;
 import com.checkers.controller.ReplayController;
 import com.checkers.controller.Settings;
 import com.checkers.localization.AppText;
+import com.checkers.session.RememberedLoginStore;
 
 import javafx.application.Application;
 import javafx.scene.Scene;
@@ -25,6 +26,9 @@ import javafx.stage.Stage;
 public class Main extends Application {
 
     private static Stage stage;
+    private static String selectedWindowSize = "Medium";
+    private static String loginUsername;
+    private static String loginPassword;
 
     private static final AuthApi authApi = new AuthApi();
 
@@ -36,6 +40,7 @@ public class Main extends Application {
         stage = primaryStage;
 
         stage.setTitle("Neapolitan Checkers");
+        stage.setResizable(false);
 
         showLogin();
 
@@ -49,9 +54,7 @@ public class Main extends Application {
         Scene scene = controller.createScene();
 
         stage.setScene(scene);
-
-        stage.setWidth(700);
-        stage.setHeight(900);
+        applyWindowSize();
     }
 
     public static AuthApi getAuthApi() {
@@ -65,9 +68,7 @@ public class Main extends Application {
         Scene scene = controller.createScene();
 
         stage.setScene(scene);
-
-        stage.setWidth(540);
-        stage.setHeight(700);
+        applyWindowSize();
     }
 
     public static void showRegister() {
@@ -77,9 +78,7 @@ public class Main extends Application {
         Scene scene = controller.createScene();
 
         stage.setScene(scene);
-
-        stage.setWidth(540);
-        stage.setHeight(700);
+        applyWindowSize();
     }
 
     public static void showMainMenu() {
@@ -89,9 +88,7 @@ public class Main extends Application {
         Scene scene = controller.createScene();
 
         stage.setScene(scene);
-
-        stage.setWidth(540);
-        stage.setHeight(700);
+        applyWindowSize();
     }
 
     public static void showGameLobby() {
@@ -101,28 +98,29 @@ public class Main extends Application {
         Scene scene = controller.createScene();
 
         stage.setScene(scene);
-        stage.setWidth(540);
-        stage.setHeight(700);
+        applyWindowSize();
     }
 
     public static void showOnlineGameBoard(GameBoardController controller) {
         Scene scene = controller.createScene();
         stage.setScene(scene);
-        stage.setWidth(700);
-        stage.setHeight(900);
+        applyWindowSize();
     }
 
     public static void showVariantSelection() {
         VariantSelectionController controller = new VariantSelectionController(stage);
         controller.show();
+        applyWindowSize();
     }
 
     public static void showAiTraining() {
         new ReinforcementLearningTrainer(stage).show();
+        applyWindowSize();
     }
 
     public static void showGameModeSelection(String variantId) {
         new GameModeSelectionController(stage, variantId).show();
+        applyWindowSize();
     }
 
     public static void showGameBoard(String variantId) {
@@ -151,6 +149,7 @@ public class Main extends Application {
 
         stage.setScene(controller.createScene());
         stage.setTitle("Neapolitan Checkers - " + variantId);
+        applyWindowSize();
         stage.show();
     }
 
@@ -162,8 +161,7 @@ public class Main extends Application {
 
         stage.setScene(scene);
         stage.setTitle("Neapolitan Checkers - Replays");
-        stage.setWidth(900);
-        stage.setHeight(760);
+        applyWindowSize();
         stage.show();
     }
 
@@ -175,6 +173,7 @@ public class Main extends Application {
     // opens settings screen for the current game
     public static void showSettings(GameBoardController controller) {
 
+        controller.pauseLocalTimer();
         Settings settings = new Settings();
 
         Scene scene = settings.createScene(
@@ -184,7 +183,8 @@ public class Main extends Application {
         );
 
         stage.setScene(scene);
-        stage.setTitle(AppText.text("Neapolitan Checkers - Settings"));
+        stage.setTitle(AppText.text("Neapolitan Checkers - Pause Menu"));
+        applyWindowSize();
     }
 
     // returns to existing game without resetting its logic
@@ -192,15 +192,25 @@ public class Main extends Application {
 
         stage.setScene(controller.createScene());
         stage.setTitle("Neapolitan Checkers");
+        applyWindowSize();
     }
 
     // changes application window size
     public static void setWindowSize(String size) {
 
-        stage.setFullScreen(false);
-        stage.setResizable(true);
+        selectedWindowSize = size;
+        applyWindowSize();
+    }
 
-        switch (size) {
+    private static void applyWindowSize() {
+        if (stage == null) {
+            return;
+        }
+
+        stage.setFullScreen(false);
+        stage.setResizable(false);
+
+        switch (selectedWindowSize) {
             case "Small" -> {
                 stage.setWidth(540);
                 stage.setHeight(700);
@@ -221,10 +231,46 @@ public class Main extends Application {
             }
 
             default -> {
+                selectedWindowSize = "Medium";
                 stage.setWidth(700);
                 stage.setHeight(900);
             }
         }
+    }
+
+    public static void rememberLoginForQuit(String username, String password) {
+        loginUsername = username;
+        loginPassword = password;
+    }
+
+    public static boolean clearRememberedLogin() {
+        try {
+            RememberedLoginStore.clear();
+            loginUsername = null;
+            loginPassword = null;
+            return true;
+        } catch (IllegalStateException | SecurityException exception) {
+            new javafx.scene.control.Alert(
+                    javafx.scene.control.Alert.AlertType.ERROR,
+                    "Could not clear remembered login information: "
+                            + exception.getMessage()).show();
+            return false;
+        }
+    }
+
+    public static void quitAndRememberLogin() {
+        try {
+            if (loginUsername != null && loginPassword != null) {
+                RememberedLoginStore.save(loginUsername, loginPassword);
+            }
+        } catch (IllegalStateException | SecurityException exception) {
+            new javafx.scene.control.Alert(
+                    javafx.scene.control.Alert.AlertType.ERROR,
+                    "Could not save remembered login information: "
+                            + exception.getMessage()).show();
+            return;
+        }
+        javafx.application.Platform.exit();
     }
 
 }

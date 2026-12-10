@@ -163,7 +163,7 @@ public class GameBoardController {
         rulesButton.setOnAction(event -> showRulesTutorial());
 
         // opens the settings screen
-        Button settingsButton = new Button(AppText.text("Settings"));
+        Button settingsButton = new Button(AppText.text("Pause Menu"));
         AppTheme.styleSecondaryButton(settingsButton);
 
         settingsButton.setOnAction(event ->
@@ -1092,6 +1092,12 @@ public class GameBoardController {
     private void stopLocalTimer() {
         if (localTimer != null) {
             localTimer.stop();
+        }
+    }
+
+    public void pauseLocalTimer() {
+        if (localTimer != null) {
+            localTimer.pause();
         }
     }
 

@@ -3,6 +3,7 @@ package com.checkers.controller;
 import com.checkers.Main;
 import com.checkers.api.AuthApi;
 import com.checkers.localization.AppText;
+import com.checkers.session.RememberedLoginStore;
 import com.checkers.session.SessionManager;
 
 import javafx.geometry.Insets;
@@ -62,6 +63,13 @@ public class LoginController {
 
         passwordField.setPromptText(AppText.text("Password"));
 
+        RememberedLoginStore.Credentials rememberedLogin =
+                RememberedLoginStore.load();
+        if (rememberedLogin != null) {
+            usernameField.setText(rememberedLogin.username());
+            passwordField.setText(rememberedLogin.password());
+        }
+
         Label message =
                 new Label();
 
@@ -92,11 +100,14 @@ public class LoginController {
         loadingPane.setAlignment(Pos.CENTER);
         loadingPane.setVisible(false);
         loadingPane.setManaged(false);
+        boolean[] automaticLoginAttempt = { rememberedLogin != null };
 
         loginButton.setOnAction(event -> {
             if (authenticating) {
                 return;
             }
+            boolean isAutomaticLogin = automaticLoginAttempt[0];
+            automaticLoginAttempt[0] = false;
             String username = usernameField.getText().trim();
             String password = passwordField.getText();
             if (username.isEmpty() || password.isEmpty()) {
@@ -128,6 +139,9 @@ public class LoginController {
             }).whenComplete((user, error) -> Platform.runLater(() -> {
                 if (error != null) {
                     authenticating = false;
+                    if (isAutomaticLogin) {
+                        Main.clearRememberedLogin();
+                    }
                     loadingPane.setVisible(false);
                     loadingPane.setManaged(false);
                     form.setVisible(true);
@@ -141,6 +155,7 @@ public class LoginController {
                         new PauseTransition(Duration.millis(500));
                 interactionDelay.setOnFinished(ignored -> {
                     SessionManager.login(user);
+                    Main.rememberLoginForQuit(username, password);
                     Main.showMainMenu();
                 });
                 interactionDelay.play();
@@ -150,6 +165,10 @@ public class LoginController {
         registerButton.setOnAction(event ->
                 Main.showRegister()
         );
+
+        if (rememberedLogin != null) {
+            Platform.runLater(loginButton::fire);
+        }
 
         VBox root =
                 new VBox(15);

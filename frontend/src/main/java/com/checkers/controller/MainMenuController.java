@@ -64,10 +64,17 @@ public class MainMenuController {
                         } catch (Exception ignored) {
                         }
 
+                        if (!Main.clearRememberedLogin()) {
+                                return;
+                        }
                         SessionManager.logout();
 
                         Main.showLogin();
                 });
+
+                Button quitButton = new Button(AppText.text("Quit"));
+                AppTheme.styleSecondaryButton(quitButton);
+                quitButton.setOnAction(event -> Main.quitAndRememberLogin());
 
                 VBox root = new VBox(20);
 
@@ -84,7 +91,8 @@ public class MainMenuController {
                                 playButton,
                                 playOnlineButton,
                                 replayButton,
-                                logoutButton);
+                                logoutButton,
+                                quitButton);
 
                 return new Scene(root);
         }

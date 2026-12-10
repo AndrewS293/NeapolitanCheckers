@@ -176,8 +176,6 @@ public final class ReinforcementLearningTrainer {
 
         stage.setTitle(AppText.text("Neapolitan Checkers - RL Training"));
         stage.setScene(new Scene(root, 860, 760));
-        stage.setMinWidth(680);
-        stage.setMinHeight(620);
         stage.show();
     }
 

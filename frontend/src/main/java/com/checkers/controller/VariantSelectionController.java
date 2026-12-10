@@ -100,12 +100,14 @@ public class VariantSelectionController {
                 VBox heading = new VBox(6, title, subtitle);
                 heading.setAlignment(Pos.CENTER_LEFT);
 
+                /* 
                 Button trainButton = new Button(AppText.text("Train Reinforcement Learning AI"));
                 trainButton.setMaxWidth(Double.MAX_VALUE);
                 AppTheme.stylePrimaryButton(trainButton);
                 trainButton.setOnAction(event -> Main.showAiTraining());
+                */
 
-                VBox root = new VBox(18, heading, options, trainButton);
+                VBox root = new VBox(18, heading, options);//, trainButton);
                 root.setAlignment(Pos.TOP_LEFT);
                 root.setPadding(new Insets(24));
                 AppTheme.applyBackground(root);
@@ -114,8 +116,6 @@ public class VariantSelectionController {
                 Scene scene = new Scene(root, 680, 720);
                 stage.setTitle(AppText.text("Neapolitan Checkers - Select Variant"));
                 stage.setScene(scene);
-                stage.setMinWidth(560);
-                stage.setMinHeight(560);
                 stage.show();
         }
 

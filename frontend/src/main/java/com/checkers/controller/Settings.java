@@ -28,7 +28,7 @@ public class Settings {
                             Runnable onLanguageChanged) {
 
         // screen title
-        Label title = new Label(AppText.text("Settings"));
+        Label title = new Label(AppText.text("Pause Menu"));
         title.setStyle(
                 "-fx-font-size: 30px;" +
                 "-fx-font-weight: bold;" +
@@ -154,6 +154,6 @@ public class Settings {
 
         AppTheme.applyBackground(root);
 
-        return new Scene(root, 700, 900);
+        return         new Scene(root);
     }
 }
